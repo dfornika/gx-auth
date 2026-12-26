@@ -58,13 +58,16 @@ jobs:
 
   fga-model:
     runs-on: ubuntu-latest
+    env:
+      # Keep in step with _FGA_CLI in src/justfile.
+      FGA_CLI_IMAGE: openfga/cli:v0.9.0
     steps:
       - uses: actions/checkout@v4
       - name: Validate model
         run: >
           docker run --rm -v "${{ github.workspace }}/src/fga:/work:ro"
-          openfga/cli model validate --file /work/model.fga
+          ${{ env.FGA_CLI_IMAGE }} model validate --file /work/model.fga
       - name: Run model tests
         run: >
           docker run --rm -v "${{ github.workspace }}/src/fga:/work:ro"
-          openfga/cli model test --tests /work/model.tests.yaml
+          ${{ env.FGA_CLI_IMAGE }} model test --tests /work/model.tests.yaml
