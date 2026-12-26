@@ -71,3 +71,29 @@ jobs:
         run: >
           docker run --rm -v "${{ github.workspace }}/src/fga:/work:ro"
           ${{ env.FGA_CLI_IMAGE }} model test --tests /work/model.tests.yaml
+
+  fga-authn:
+    # The engine refuses calls without its preshared key (STATUS item 2).
+    runs-on: ubuntu-latest
+    env:
+      # Keep in step with the engine image in src/compose.yml.
+      FGA_IMAGE: openfga/openfga:v1.23.1
+    steps:
+      - name: Start OpenFGA with a preshared key
+        run: >
+          docker run -d --name fga -p 8080:8080
+          -e OPENFGA_AUTHN_METHOD=preshared
+          -e OPENFGA_AUTHN_PRESHARED_KEYS=ci-smoke-key
+          ${{ env.FGA_IMAGE }} run --datastore-engine memory
+      - name: Wait for the engine
+        run: timeout 60 bash -c 'until curl -sf localhost:8080/healthz >/dev/null; do sleep 1; done'
+      - name: A request without the key is refused
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/stores)" = 401
+      - name: A request with a wrong key is refused
+        run: >
+          test "$(curl -s -o /dev/null -w '%{http_code}'
+          -H 'Authorization: Bearer wrong' localhost:8080/stores)" = 401
+      - name: A request with the key is accepted
+        run: >
+          test "$(curl -s -o /dev/null -w '%{http_code}'
+          -H 'Authorization: Bearer ci-smoke-key' localhost:8080/stores)" = 200

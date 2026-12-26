@@ -73,3 +73,18 @@ class TestGetConfig:
         first = configure(fga_store_id="first")
         second = get_config()
         assert first is second
+
+
+class TestEngineKey:
+    def test_read_from_env(self, monkeypatch):
+        monkeypatch.setenv("FGA_STORE_ID", "s")
+        monkeypatch.setenv("FGA_API_TOKEN", "env-key")
+        assert configure().fga_api_token == "env-key"
+
+    def test_explicit_value_wins(self, monkeypatch):
+        monkeypatch.setenv("FGA_API_TOKEN", "env-key")
+        assert configure(fga_store_id="s", fga_api_token="explicit").fga_api_token == "explicit"
+
+    def test_defaults_to_empty(self, monkeypatch):
+        monkeypatch.delenv("FGA_API_TOKEN", raising=False)
+        assert configure(fga_store_id="s").fga_api_token == ""

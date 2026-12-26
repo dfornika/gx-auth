@@ -2,6 +2,8 @@
 # Start a throwaway OpenFGA (pinned) on Postgres 16 for the benchmark.
 #   ./run-openfga.sh            # OpenFGA defaults (ListObjects: 1000 results, 3s deadline)
 #   ./run-openfga.sh uncapped   # no result cap, 60s deadline
+# With FGA_API_TOKEN set, the engine requires it as a preshared key, as in
+# src/compose.yml; bench.py sends the same variable.
 # Stop with: docker rm -f bench-fga bench-fga-pg && docker network rm bench-fga
 set -euo pipefail
 FGA_IMAGE=openfga/openfga:v1.23.1
@@ -19,6 +21,9 @@ fi
 extra=()
 if [[ "${1:-}" == "uncapped" ]]; then
   extra=(--listObjects-max-results 0 --listObjects-deadline 60s --request-timeout 65s)
+fi
+if [[ -n "${FGA_API_TOKEN:-}" ]]; then
+  extra+=(--authn-method preshared --authn-preshared-keys "$FGA_API_TOKEN")
 fi
 docker rm -f bench-fga >/dev/null 2>&1 || true
 docker run -d --name bench-fga --network bench-fga -p 8080:8080 -p 8081:8081 "$FGA_IMAGE" run \

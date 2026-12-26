@@ -38,6 +38,7 @@ Reads these environment variables (load your `.env` first):
 |---|---|---|
 | `FGA_API_URL` | OpenFGA HTTP endpoint | `http://localhost:8080` |
 | `FGA_STORE_ID` | OpenFGA store id | *(required)* |
+| `FGA_API_TOKEN` | OpenFGA preshared key, sent as a bearer token | `""` (none sent) |
 | `GXAUTH_URL` | gx-auth control-plane base url | `http://localhost:8000` |
 | `GXAUTH_API_KEY` | service-account key for the control plane | `""` |
 
@@ -59,6 +60,7 @@ class MyAppConfig(AppConfig):
         gx_auth_sdk.configure(
             fga_api_url=settings.FGA_API_URL,
             fga_store_id=settings.FGA_STORE_ID,
+            fga_api_token=settings.FGA_API_TOKEN,
             control_plane_url=settings.GXAUTH_URL,
             control_plane_api_key=settings.GXAUTH_API_KEY,
         )

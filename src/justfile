@@ -88,16 +88,17 @@ build *ARGS:
 
 # --- OpenFGA -----------------------------------------------------------------
 # These run the openfga CLI against the running `openfga` service on the compose
-# network. Requires `just up` first.
+# network. Requires `just up` first. The CLI reads FGA_API_TOKEN (loaded from
+# .env) and sends it as the engine's bearer token.
 
 _FGA_NET := "gx-auth_default"
 _FGA_URL := "http://openfga:8080"
-# Keep the CLI in step with the engine image in compose.yml and with CI.
+# Keep in step with the engine image in compose.yml and the pins in CI.
 _FGA_CLI := "openfga/cli:v0.9.0"
 
 # Create a store; copy the printed id into .env as FGA_STORE_ID
 @fga-store-create name='gx-auth':
-    docker run --rm --network {{ _FGA_NET }} {{ _FGA_CLI }} \
+    docker run --rm --network {{ _FGA_NET }} -e FGA_API_TOKEN {{ _FGA_CLI }} \
         store create --api-url {{ _FGA_URL }} --name {{ name }}
 
 # Validate model.fga parses
@@ -112,24 +113,24 @@ _FGA_CLI := "openfga/cli:v0.9.0"
 
 # List authorization models in the store
 @fga-model-list:
-    docker run --rm --network {{ _FGA_NET }} {{ _FGA_CLI }} \
+    docker run --rm --network {{ _FGA_NET }} -e FGA_API_TOKEN {{ _FGA_CLI }} \
         model list --api-url {{ _FGA_URL }} --store-id "${FGA_STORE_ID}"
 
 # Write a relationship tuple, e.g. `just fga-tuple-write user:anne admin project:root`
 @fga-tuple-write user relation object:
-    docker run --rm --network {{ _FGA_NET }} {{ _FGA_CLI }} \
+    docker run --rm --network {{ _FGA_NET }} -e FGA_API_TOKEN {{ _FGA_CLI }} \
         tuple write --api-url {{ _FGA_URL }} --store-id "${FGA_STORE_ID}" \
         {{ user }} {{ relation }} {{ object }}
 
 # Read stored tuples, e.g. `just fga-tuple-read` or `just fga-tuple-read --object project:demo`
 # CLI counterpart to the admin inspector at /admin/fga/tuples/.
 @fga-tuple-read *ARGS:
-    docker run --rm --network {{ _FGA_NET }} {{ _FGA_CLI }} \
+    docker run --rm --network {{ _FGA_NET }} -e FGA_API_TOKEN {{ _FGA_CLI }} \
         tuple read --api-url {{ _FGA_URL }} --store-id "${FGA_STORE_ID}" {{ ARGS }}
 
 # Check a relationship, e.g. `just fga-check user:anne can_view project:root`
 @fga-check user relation object:
-    docker run --rm --network {{ _FGA_NET }} {{ _FGA_CLI }} \
+    docker run --rm --network {{ _FGA_NET }} -e FGA_API_TOKEN {{ _FGA_CLI }} \
         query check --api-url {{ _FGA_URL }} --store-id "${FGA_STORE_ID}" \
         {{ user }} {{ relation }} {{ object }}
 
@@ -140,7 +141,7 @@ fga-tuple-import file:
     set -euo pipefail
     src="$(realpath '{{ file }}')"
     name="$(basename "$src")"
-    docker run --rm --network {{ _FGA_NET }} -v "${src}:/data/${name}:ro" \
+    docker run --rm --network {{ _FGA_NET }} -e FGA_API_TOKEN -v "${src}:/data/${name}:ro" \
         {{ _FGA_CLI }} tuple import --api-url {{ _FGA_URL }} --store-id "${FGA_STORE_ID}" \
         --file "/data/${name}" --on-duplicate ignore
 
@@ -149,5 +150,5 @@ fga-seed: (fga-tuple-import "fga/seed.tuples.csv")
 
 # Write model.fga to the store (prints the new authorization model id)
 @fga-model-write:
-    docker run --rm --network {{ _FGA_NET }} -v "{{ justfile_directory() }}/fga:/work:ro" \
+    docker run --rm --network {{ _FGA_NET }} -e FGA_API_TOKEN -v "{{ justfile_directory() }}/fga:/work:ro" \
         {{ _FGA_CLI }} model write --api-url {{ _FGA_URL }} --store-id "${FGA_STORE_ID}" --file /work/model.fga

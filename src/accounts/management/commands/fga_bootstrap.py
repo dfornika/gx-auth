@@ -9,8 +9,8 @@ flow, so this command does it programmatically against the OpenFGA HTTP API:
 - Print `FGA_STORE_ID=<id>` so the deploy runbook can capture it into SSM.
 
 Idempotent: re-running against an existing store just writes a fresh (identical)
-model version. Uses stdlib urllib so it needs no extra dependency; assumes the
-OpenFGA instance has authentication disabled (the internal default here).
+model version. Uses stdlib urllib so it needs no extra dependency. Sends
+FGA_API_TOKEN as a bearer token when it is set, as the engine requires.
 """
 
 import json
@@ -21,11 +21,18 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 
 
+def _headers() -> dict:
+    headers = {"Content-Type": "application/json"}
+    if settings.FGA_API_TOKEN:
+        headers["Authorization"] = f"Bearer {settings.FGA_API_TOKEN}"
+    return headers
+
+
 def _post(url: str, body: dict) -> dict:
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
+        headers=_headers(),
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=30) as resp:
