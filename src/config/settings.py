@@ -125,6 +125,9 @@ LOGOUT_REDIRECT_URL = "/"
 FGA_API_URL = env.str("FGA_API_URL", default="http://openfga:8080")
 FGA_STORE_ID = env.str("FGA_STORE_ID", default="")
 FGA_MODEL_ID = env.str("FGA_MODEL_ID", default="")  # empty -> use store's latest model
+# Preshared key the engine requires (OPENFGA_AUTHN_PRESHARED_KEYS in compose).
+# Sent as a bearer token on every engine call; empty sends no credentials.
+FGA_API_TOKEN = env.str("FGA_API_TOKEN", default="")
 
 # Timeout for the read-only admin inspector's engine calls. The SDK default is
 # five minutes, which would pin a worker on an admin page load if OpenFGA hangs.

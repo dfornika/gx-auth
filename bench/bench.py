@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import random
 import statistics
 import sys
@@ -37,6 +38,7 @@ from openfga_sdk.client.models import (
     ClientTuple,
     ClientWriteRequest,
 )
+from openfga_sdk.credentials import CredentialConfiguration, Credentials
 from openfga_sdk.sync import OpenFgaClient as SyncClient
 
 MODEL_JSON = Path(__file__).resolve().parent.parent / "src" / "fga" / "model.json"
@@ -151,8 +153,19 @@ def world_tuples(w: World) -> list[ClientTuple]:
     return t
 
 
+def fga_config(url: str, store_id: str | None = None) -> ClientConfiguration:
+    """Client config for the bench engine, sending FGA_API_TOKEN if it is set."""
+    token = os.environ.get("FGA_API_TOKEN", "")
+    credentials = (
+        Credentials(method="api_token", configuration=CredentialConfiguration(api_token=token))
+        if token
+        else None
+    )
+    return ClientConfiguration(api_url=url, store_id=store_id, credentials=credentials)
+
+
 async def seed(url: str, w: World, concurrency: int) -> tuple[str, str]:
-    async with AsyncClient(ClientConfiguration(api_url=url)) as fga:
+    async with AsyncClient(fga_config(url)) as fga:
         store = await fga.create_store(body={"name": f"bench-{int(time.time())}"})
         fga.set_store_id(store.id)
         model = await fga.write_authorization_model(json.loads(MODEL_JSON.read_text()))
@@ -208,7 +221,7 @@ def timed(fn, n: int) -> tuple[list[float], list]:
 
 def run(url: str, store_id: str, w: World, args) -> dict:
     rng = random.Random(args.seed + 1)
-    cfg = ClientConfiguration(api_url=url, store_id=store_id)
+    cfg = fga_config(url, store_id)
     fga = SyncClient(cfg)  # one reused client, as a hardened SDK would do
     samples = list(w.sample_project)
     results: dict = {"subjects": {}}

@@ -11,6 +11,7 @@ from openfga_sdk.client.models import (
     ClientTuple,
     ClientWriteRequest,
 )
+from openfga_sdk.credentials import CredentialConfiguration, Credentials
 from openfga_sdk.sync import OpenFgaClient
 
 from .config import get_config
@@ -26,9 +27,21 @@ class Relationship:
     object: str
 
 
-def _client() -> OpenFgaClient:
+def _configuration() -> ClientConfiguration:
     cfg = get_config()
-    return OpenFgaClient(ClientConfiguration(api_url=cfg.fga_api_url, store_id=cfg.fga_store_id))
+    credentials = None
+    if cfg.fga_api_token:
+        credentials = Credentials(
+            method="api_token",
+            configuration=CredentialConfiguration(api_token=cfg.fga_api_token),
+        )
+    return ClientConfiguration(
+        api_url=cfg.fga_api_url, store_id=cfg.fga_store_id, credentials=credentials
+    )
+
+
+def _client() -> OpenFgaClient:
+    return OpenFgaClient(_configuration())
 
 
 def check(user: str, relation: str, obj: str, context: dict | None = None) -> bool:

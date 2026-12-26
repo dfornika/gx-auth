@@ -86,3 +86,23 @@ class TestDeleteRelationship:
     def test_rejects_malformed_user(self, fake_fga):
         with pytest.raises(ValueError):
             delete_relationship("user:", "viewer", "project:1")
+
+
+class TestEngineCredentials:
+    def test_key_is_sent_as_bearer_credentials(self, monkeypatch, sdk_config):
+        import dataclasses
+
+        import gx_auth_sdk.config as config_mod
+        from gx_auth_sdk import client
+
+        monkeypatch.setattr(
+            config_mod, "_config", dataclasses.replace(sdk_config, fga_api_token="k1")
+        )
+        creds = client._configuration().credentials
+        assert creds.method == "api_token"
+        assert creds.configuration.api_token == "k1"
+
+    def test_no_key_sends_no_credentials(self, sdk_config):
+        from gx_auth_sdk import client
+
+        assert client._configuration().credentials is None

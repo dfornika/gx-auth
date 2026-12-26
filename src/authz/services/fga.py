@@ -33,7 +33,18 @@ from openfga_sdk.client.models import (
 # 0.10.4 (only the non-Client `ListUsersRequest` is) — import it from the submodule.
 from openfga_sdk.client.models.list_users_request import ClientListUsersRequest
 from openfga_sdk.configuration import RetryParams
+from openfga_sdk.credentials import CredentialConfiguration, Credentials
 from openfga_sdk.sync import OpenFgaClient
+
+
+def _credentials() -> Credentials | None:
+    """The engine's preshared key as bearer credentials, or None when unset."""
+    if not settings.FGA_API_TOKEN:
+        return None
+    return Credentials(
+        method="api_token",
+        configuration=CredentialConfiguration(api_token=settings.FGA_API_TOKEN),
+    )
 
 
 def _configuration(
@@ -43,6 +54,7 @@ def _configuration(
         api_url=settings.FGA_API_URL,
         store_id=settings.FGA_STORE_ID or None,
         authorization_model_id=settings.FGA_MODEL_ID or None,
+        credentials=_credentials(),
         # None -> the SDK's own defaults (timeout 5000 * 60 ms, 3 retries).
         timeout_millisec=timeout_millisec,
         retry_params=retry_params,

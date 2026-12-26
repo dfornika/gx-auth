@@ -17,6 +17,8 @@ class Config:
     fga_store_id: str
     control_plane_url: str
     control_plane_api_key: str
+    # The engine's preshared key, sent as a bearer token; empty sends none.
+    fga_api_token: str = ""
 
 
 _config: Config | None = None
@@ -28,6 +30,7 @@ def configure(
     fga_store_id: str | None = None,
     control_plane_url: str | None = None,
     control_plane_api_key: str | None = None,
+    fga_api_token: str | None = None,
 ) -> Config:
     """Set the active config, falling back to environment variables per field."""
     global _config
@@ -42,6 +45,7 @@ def configure(
         control_plane_url=control_plane_url
         or os.environ.get("GXAUTH_URL", "http://localhost:8000"),
         control_plane_api_key=control_plane_api_key or os.environ.get("GXAUTH_API_KEY", ""),
+        fga_api_token=fga_api_token or os.environ.get("FGA_API_TOKEN", ""),
     )
     return _config
 

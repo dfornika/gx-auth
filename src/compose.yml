@@ -49,6 +49,10 @@ services:
       # the container, so a published port can't reach it. Use the `fga` CLI
       # (see justfile / src/fga/README.md) or the hosted playground instead.
       OPENFGA_PLAYGROUND_ENABLED: "false"
+      # Every API call must carry FGA_API_TOKEN as a bearer token (STATUS item
+      # 2). Health checks (/healthz, gRPC health) stay open.
+      OPENFGA_AUTHN_METHOD: preshared
+      OPENFGA_AUTHN_PRESHARED_KEYS: ${FGA_API_TOKEN:?set FGA_API_TOKEN in src/.env (see .env-dist)}
     ports:
       - "8080:8080"  # HTTP API
       - "8081:8081"  # gRPC API

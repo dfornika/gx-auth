@@ -32,9 +32,11 @@ replaces the July 2026 working notes, which are in git history.
    whether a project spans services (and who issues its id), or whether ids
    need namespacing so separate projects cannot collide. This blocks a second
    consumer.
-2. **OpenFGA has no authentication.** Anything with network access can write
-   tuples, which bypasses the control plane and its audit log. Fix this before
-   services call the engine directly anywhere but a developer's machine.
+2. **Engine key handling.** OpenFGA now requires a preshared key
+   (`FGA_API_TOKEN`), so network reach alone no longer lets anyone write
+   tuples. Anyone holding the key still can, so give it only to gx-auth and
+   read-only consumers, and give each deployment a home for it (for example
+   SSM) and a way to rotate it.
 3. **Structural tuples have no write path.** Nothing writes `parent` or
    `project` edges when services create resources. Choose write-through,
    outbox or events (doc 003).
