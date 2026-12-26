@@ -39,6 +39,9 @@ Reads these environment variables (load your `.env` first):
 | `FGA_API_URL` | OpenFGA HTTP endpoint | `http://localhost:8080` |
 | `FGA_STORE_ID` | OpenFGA store id | *(required)* |
 | `FGA_API_TOKEN` | OpenFGA preshared key, sent as a bearer token | `""` (none sent) |
+| `FGA_TIMEOUT_MS` | give up on an engine call after this long | `2000` |
+| `FGA_MAX_RETRIES` | retries per engine call (connection errors, 429, 5xx) | `1` |
+| `FGA_LIST_MAX_RESULTS` | `list_objects` raises `ListTruncated` at this many results; match the engine's `OPENFGA_LIST_OBJECTS_MAX_RESULTS` | `5000` |
 | `GXAUTH_URL` | gx-auth control-plane base url | `http://localhost:8000` |
 | `GXAUTH_API_KEY` | service-account key for the control plane | `""` |
 
@@ -93,17 +96,43 @@ def create_sample(request, pid: int, payload): ...
 authz.check("user:anne", "can_view", "sample:1")          # -> bool
 authz.list_objects("user:anne", "can_view", "sample")     # -> ["sample:1", ...]
 
-# resource tuples (service-owned):
-authz.write_relationship("project:1", "project", "sample:1")
-
 # audited grants (control plane):
 authz.grant("user:anne", "viewer", "project:1", reason="shared")
 authz.revoke("user:anne", "viewer", "project:1")
 ```
 
+## Failing closed
+
+The SDK builds one engine client per process and reuses it. Each call gives up
+after `FGA_TIMEOUT_MS` with at most `FGA_MAX_RETRIES` retries, so when OpenFGA
+is down, `check` and `list_objects` raise `EngineUnavailable` within a few
+seconds. Treat it as a denial and answer 503:
+
+```python
+try:
+    allowed = authz.check(f"user:{sub}", "can_view", f"project:{pid}")
+except authz.EngineUnavailable:
+    raise ServiceUnavailable("authorization is unavailable; try again shortly")
+```
+
+`list_objects` raises `ListTruncated` when a result reaches
+`FGA_LIST_MAX_RESULTS`, because the engine cuts long lists without an error.
+List projects rather than samples, and filter your own rows by project id.
+The engine also stops a list at its deadline (3 s by default) without saying
+so; result counts and times are logged at debug level on the `gx_auth_sdk`
+logger so a short answer can be spotted.
+
+## Writing tuples
+
+Services do not write tuples. Structural tuples belong to gx-auth, and role
+grants go through `grant` / `revoke`, which are audited. Test fixtures that need
+a tuple in a store can use `gx_auth_sdk.testing.write_relationship` and
+`delete_relationship` (moved there from the top-level package in 0.3.0).
+
 ## Layout
 
 - `client.py` — OpenFGA wrapper (framework-agnostic)
+- `testing.py` — direct tuple writes for test fixtures only
 - `control_plane.py` — gx-auth HTTP client (framework-agnostic)
 - `ninja.py` — `require()` decorator (needs the `ninja` extra)
 - `identity.py` — `StubHeaderAuth` for dev; real OIDC JWT auth belongs here later

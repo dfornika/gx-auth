@@ -19,9 +19,11 @@ replaces the July 2026 working notes, which are in git history.
 - **Admin inspector.** Read-only pages for live tuples (`/admin/fga/tuples/`),
   why a relation resolves (`/admin/fga/expand/`) and the project tree
   (`/admin/fga/tree/`).
-- **SDK** (`sdk/`, 0.2.0). `check`, `list_objects`, tuple writes, audited
-  `grant`/`revoke` with `on_behalf_of`, id validation, and a Cognito JWT
-  authenticator.
+- **SDK** (`sdk/`, 0.3.0). `check`, `list_objects` (raising `ListTruncated` at
+  the cap), audited `grant`/`revoke` with `on_behalf_of`, id validation, and a
+  Cognito JWT authenticator. One reused engine client with short timeouts;
+  `EngineUnavailable` lets services fail closed. Direct tuple writes live in
+  `gx_auth_sdk.testing`.
 - **First consumer.** sequence-data-submission-service answers per-project
   checks from OpenFGA when `AUTHZ_BACKEND=gxauth`. It is read-only so far:
   its role changes still go to its local store.
@@ -49,9 +51,9 @@ replaces the July 2026 working notes, which are in git history.
 6. **Token handling** (doc 004). The SDK accepts only ID tokens, which shuts
    out machine-to-machine clients, and SDS's own bearer validation is too
    loose.
-7. **Hot-path timeouts.** The SDK uses the OpenFGA client's defaults (minutes,
-   with retries) and a new client per call. An engine outage would hang
-   request workers instead of failing closed quickly.
+7. **Hot-path timeouts.** Done in SDK 0.3.0: one reused client, 2 s timeouts,
+   one retry, and `EngineUnavailable`. Left open: the engine's ListObjects
+   deadline cuts lists without an error, which the SDK can only log.
 8. **Service-specific permissions.** `can_create` means "submit sequences" in
    SDS, and would mean something else elsewhere. Consider permissions named
    per service, derived from the shared roles.
