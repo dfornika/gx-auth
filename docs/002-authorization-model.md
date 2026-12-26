@@ -10,10 +10,11 @@ OpenFGA's modelling language. The source of truth is
 
 **Users are assigned roles, never permissions.** Permissions are derived from
 roles, and a role on a project flows down to every project beneath it. So
-there are only two things to manage:
+there are only three things to manage:
 
-- which users hold which role on which project, and
-- which project is each project's parent.
+- which users (or groups) hold which role on which project,
+- which project is each project's parent, and
+- whether a project is archived, read-only or closed.
 
 ## Projects: roles, permissions, inheritance
 
@@ -23,26 +24,30 @@ type project
     define parent: [project]          # no tuple for a top-level project
     define platform: [platform]       # see "Who may manage roles" below
 
+    # archive flags, each covering the whole subtree
+    define read_only: [user:*] or read_only from parent
+    define closed:    [user:*] or closed from parent
+
     # roles: the only relations you assign
-    define admin:  [user] or admin from parent or admin from platform
-    define member: [user] or member from parent
-    define viewer: [user] or viewer from parent
+    define admin:  [user, group#member] or admin from parent or admin from platform
+    define member: [user, group#member] or member from parent
+    define viewer: [user, group#member] or viewer from parent
 
     # permissions: derived, and what services Check
-    define can_view:       admin or member or viewer
-    define can_create:     admin or member
-    define can_edit:       admin or member
-    define can_delete:     admin
+    define can_view:       (admin or member or viewer) but not closed
+    define can_create:     (admin or member) but not (read_only or closed)
+    define can_edit:       (admin or member) but not (read_only or closed)
+    define can_delete:     admin but not (read_only or closed)
     define can_administer: admin
 ```
 
-| permission     | admin | member | viewer |
-|----------------|:-----:|:------:|:------:|
-| can_view       |   ✓   |   ✓    |   ✓    |
-| can_create     |   ✓   |   ✓    |        |
-| can_edit       |   ✓   |   ✓    |        |
-| can_delete     |   ✓   |        |        |
-| can_administer |   ✓   |        |        |
+| permission     | admin | member | viewer | if read-only | if closed |
+|----------------|:-----:|:------:|:------:|:------------:|:---------:|
+| can_view       |   ✓   |   ✓    |   ✓    |   unchanged  |     ✗     |
+| can_create     |   ✓   |   ✓    |        |       ✗      |     ✗     |
+| can_edit       |   ✓   |   ✓    |        |       ✗      |     ✗     |
+| can_delete     |   ✓   |        |        |       ✗      |     ✗     |
+| can_administer |   ✓   |        |        |   unchanged  | unchanged |
 
 `admin from parent` means "anyone who is an admin of this project's parent".
 The parent follows the same rule, so a role granted high in the tree reaches
@@ -65,19 +70,34 @@ Effective access is no longer visible from one project:
 The admin inspector (`/admin/fga/expand/`) shows why a relation resolves the
 way it does.
 
-## Resources inherit from their project
+## Archiving: read-only and closed
+
+A flag is one tuple on the top of the archived subtree, `user:* read_only
+project:P` or `user:* closed project:P`, and it covers everything below. Roles
+are kept either way; a closed project's roles simply stop granting data access.
+Because `can_administer` is never excluded, a project's admins (and platform
+admins, through the contextual platform edge) can still reopen it. Services
+need no archive logic of their own: their checks start answering no.
+
+## Groups
 
 ```
-type sample
+type group
   relations
-    define project: [project]
-    define can_view:   can_view from project
-    define can_edit:   can_edit from project
-    define can_delete: can_delete from project
+    define admin:  [user]          # manage the group's membership
+    define member: [user] or admin
 ```
 
-`analysis_output` is identical. Neither type adds anything to manage: access
-comes from the project, including roles inherited from its ancestors.
+A group holds roles like a user does (`group:lab-x#member viewer project:P`),
+and every member gets them. One type covers both teams and outside
+organizations; which one a group is lives in gx-auth's database.
+
+## Resources stay in services
+
+There is no `sample` or other resource type. Each service keeps its own rows
+with a `project_id`, lists the projects a user can see, and filters its own
+rows by those ids. Add a resource type only when its access must differ from
+its project's and more than one service needs that.
 
 ## Who may manage roles: `platform`
 
@@ -107,21 +127,22 @@ themselves a role, which is audited. Platform roles are written only with
 | question                    | call                                      |
 |-----------------------------|-------------------------------------------|
 | may U edit project X?       | `Check(user:U, can_edit, project:X)`      |
-| may U view sample S?        | `Check(user:U, can_view, sample:S)`       |
+| may U view sample S?        | `Check(user:U, can_view, project:<S's project>)` |
 | may U manage X's members?   | `Check(user:U, can_administer, project:X)`|
 | which projects can U see?   | `ListObjects(user:U, can_view, project)`  |
-| which samples can U see?    | `ListObjects(user:U, can_view, sample)`   |
+| which samples can U see?    | that list, then filter the service's own rows |
 
 `ListObjects` on a user with a role near the top of the tree returns the whole
-subtree. That is cheap for projects, and the thing to measure for samples (doc
-003).
+subtree. That is cheap for projects (see `bench/`). The engine cuts a list at
+its result cap without an error, so the SDK raises `ListTruncated` at the
+same cap.
 
 ## Changing the model
 
 - **Derived relations** (`can_*`) have no stored tuples, so changing them is
   free.
-- **Stored relations** (`admin`, `member`, `viewer`, `parent`, `project`) are
-  a data migration. OpenFGA never migrates tuples. A removed relation makes
+- **Stored relations** (`admin`, `member`, `viewer`, `parent`, `read_only`,
+  `closed`) are a data migration. OpenFGA never migrates tuples. A removed relation makes
   checks fail with an error. A removed *type* silently drops every grant that
   depended on it, while its tuples remain.
 
@@ -129,7 +150,5 @@ subtree. That is cheap for projects, and the thing to measure for samples (doc
 
 Add these only when a real requirement appears:
 
-- **Groups.** Grant a role to a whole team in one tuple:
-  `define member: [user, group#member] or member from parent`.
 - **Conditions.** Gate a relation on request-time facts, such as an access
   level, an embargo date or a consent code.

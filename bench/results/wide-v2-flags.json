@@ -1,0 +1,530 @@
+{
+  "profile": "wide",
+  "label": "v2-flags",
+  "shape": {
+    "top": 40,
+    "branching": 4,
+    "depth": 3,
+    "samples": 300000,
+    "hot_samples": 50000,
+    "projects": 840,
+    "leaves": 640,
+    "grants": 630,
+    "read_only_roots": [
+      "p38",
+      "p0-1"
+    ],
+    "closed_roots": [
+      "p39",
+      "p0-2-0"
+    ],
+    "tuples": 1434
+  },
+  "store_id": "01MAT2F7B0BQ2J6Z4DYXDH281D",
+  "subjects": {
+    "lab_admin": {
+      "expected": {
+        "can_view": 818,
+        "can_edit": 792,
+        "can_administer": 840
+      },
+      "check_can_view": {
+        "n": 200,
+        "p50_ms": 3.1,
+        "p95_ms": 4.1,
+        "max_ms": 7.8,
+        "mean_ms": 3.1,
+        "wrong_answers": 0,
+        "allowed": 192
+      },
+      "check_can_edit": {
+        "n": 200,
+        "p50_ms": 3.1,
+        "p95_ms": 3.8,
+        "max_ms": 6.0,
+        "mean_ms": 3.1,
+        "wrong_answers": 0,
+        "allowed": 180
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 89.6,
+        "p95_ms": 100.2,
+        "max_ms": 106.2,
+        "mean_ms": 88.3
+      },
+      "list_can_view": {
+        "n": 10,
+        "p50_ms": 6.6,
+        "p95_ms": 8.6,
+        "max_ms": 8.6,
+        "mean_ms": 6.9,
+        "returned": [
+          818
+        ],
+        "expected": 818,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_edit": {
+        "n": 10,
+        "p50_ms": 6.5,
+        "p95_ms": 9.8,
+        "max_ms": 9.8,
+        "mean_ms": 7.1,
+        "returned": [
+          792
+        ],
+        "expected": 792,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_administer": {
+        "n": 10,
+        "p50_ms": 5.9,
+        "p95_ms": 8.0,
+        "max_ms": 8.0,
+        "mean_ms": 6.3,
+        "returned": [
+          840
+        ],
+        "expected": 840,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_projects_then_filter_locally": {
+        "n": 10,
+        "p50_ms": 6.4,
+        "p95_ms": 8.4,
+        "max_ms": 8.4,
+        "mean_ms": 6.5,
+        "samples_resolved": [
+          293407
+        ]
+      }
+    },
+    "branch_member": {
+      "expected": {
+        "can_view": 20,
+        "can_edit": 15,
+        "can_administer": 0
+      },
+      "check_can_view": {
+        "n": 200,
+        "p50_ms": 3.3,
+        "p95_ms": 4.0,
+        "max_ms": 7.4,
+        "mean_ms": 3.3,
+        "wrong_answers": 0,
+        "allowed": 6
+      },
+      "check_can_edit": {
+        "n": 200,
+        "p50_ms": 3.1,
+        "p95_ms": 3.7,
+        "max_ms": 6.3,
+        "mean_ms": 3.1,
+        "wrong_answers": 0,
+        "allowed": 5
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 97.9,
+        "p95_ms": 103.1,
+        "max_ms": 103.2,
+        "mean_ms": 96.4
+      },
+      "list_can_view": {
+        "n": 10,
+        "p50_ms": 2.8,
+        "p95_ms": 3.3,
+        "max_ms": 3.3,
+        "mean_ms": 2.8,
+        "returned": [
+          20
+        ],
+        "expected": 20,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_edit": {
+        "n": 10,
+        "p50_ms": 2.9,
+        "p95_ms": 3.3,
+        "max_ms": 3.3,
+        "mean_ms": 3.0,
+        "returned": [
+          15
+        ],
+        "expected": 15,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_administer": {
+        "n": 10,
+        "p50_ms": 1.3,
+        "p95_ms": 1.4,
+        "max_ms": 1.4,
+        "mean_ms": 1.3,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_projects_then_filter_locally": {
+        "n": 10,
+        "p50_ms": 2.9,
+        "p95_ms": 6.4,
+        "max_ms": 6.4,
+        "mean_ms": 3.3,
+        "samples_resolved": [
+          55534
+        ]
+      }
+    },
+    "mid_viewer": {
+      "expected": {
+        "can_view": 5,
+        "can_edit": 0,
+        "can_administer": 0
+      },
+      "check_can_view": {
+        "n": 200,
+        "p50_ms": 3.3,
+        "p95_ms": 4.2,
+        "max_ms": 6.6,
+        "mean_ms": 3.3,
+        "wrong_answers": 0,
+        "allowed": 0
+      },
+      "check_can_edit": {
+        "n": 200,
+        "p50_ms": 3.1,
+        "p95_ms": 3.8,
+        "max_ms": 7.4,
+        "mean_ms": 3.1,
+        "wrong_answers": 0,
+        "allowed": 0
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 99.9,
+        "p95_ms": 107.6,
+        "max_ms": 108.1,
+        "mean_ms": 97.8
+      },
+      "list_can_view": {
+        "n": 10,
+        "p50_ms": 2.5,
+        "p95_ms": 3.5,
+        "max_ms": 3.5,
+        "mean_ms": 2.7,
+        "returned": [
+          5
+        ],
+        "expected": 5,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_edit": {
+        "n": 10,
+        "p50_ms": 2.9,
+        "p95_ms": 3.1,
+        "max_ms": 3.1,
+        "mean_ms": 2.9,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_administer": {
+        "n": 10,
+        "p50_ms": 1.3,
+        "p95_ms": 1.4,
+        "max_ms": 1.4,
+        "mean_ms": 1.3,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_projects_then_filter_locally": {
+        "n": 10,
+        "p50_ms": 2.6,
+        "p95_ms": 5.8,
+        "max_ms": 5.8,
+        "mean_ms": 3.0,
+        "samples_resolved": [
+          1545
+        ]
+      }
+    },
+    "leaf_viewer": {
+      "expected": {
+        "can_view": 1,
+        "can_edit": 0,
+        "can_administer": 0
+      },
+      "check_can_view": {
+        "n": 200,
+        "p50_ms": 3.3,
+        "p95_ms": 3.9,
+        "max_ms": 7.3,
+        "mean_ms": 3.3,
+        "wrong_answers": 0,
+        "allowed": 0
+      },
+      "check_can_edit": {
+        "n": 200,
+        "p50_ms": 3.1,
+        "p95_ms": 3.7,
+        "max_ms": 6.8,
+        "mean_ms": 3.1,
+        "wrong_answers": 0,
+        "allowed": 0
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 97.4,
+        "p95_ms": 104.2,
+        "max_ms": 123.7,
+        "mean_ms": 97.5
+      },
+      "list_can_view": {
+        "n": 10,
+        "p50_ms": 2.4,
+        "p95_ms": 2.9,
+        "max_ms": 2.9,
+        "mean_ms": 2.5,
+        "returned": [
+          1
+        ],
+        "expected": 1,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_edit": {
+        "n": 10,
+        "p50_ms": 2.8,
+        "p95_ms": 6.4,
+        "max_ms": 6.4,
+        "mean_ms": 3.1,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_administer": {
+        "n": 10,
+        "p50_ms": 1.4,
+        "p95_ms": 1.5,
+        "max_ms": 1.5,
+        "mean_ms": 1.4,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_projects_then_filter_locally": {
+        "n": 10,
+        "p50_ms": 2.5,
+        "p95_ms": 2.8,
+        "max_ms": 2.8,
+        "mean_ms": 2.5,
+        "samples_resolved": [
+          393
+        ]
+      }
+    },
+    "hot_viewer": {
+      "expected": {
+        "can_view": 1,
+        "can_edit": 0,
+        "can_administer": 0
+      },
+      "check_can_view": {
+        "n": 200,
+        "p50_ms": 3.2,
+        "p95_ms": 3.8,
+        "max_ms": 7.0,
+        "mean_ms": 3.2,
+        "wrong_answers": 0,
+        "allowed": 1
+      },
+      "check_can_edit": {
+        "n": 200,
+        "p50_ms": 3.1,
+        "p95_ms": 3.8,
+        "max_ms": 7.1,
+        "mean_ms": 3.1,
+        "wrong_answers": 0,
+        "allowed": 0
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 92.1,
+        "p95_ms": 97.6,
+        "max_ms": 108.5,
+        "mean_ms": 91.3
+      },
+      "list_can_view": {
+        "n": 10,
+        "p50_ms": 2.5,
+        "p95_ms": 3.1,
+        "max_ms": 3.1,
+        "mean_ms": 2.6,
+        "returned": [
+          1
+        ],
+        "expected": 1,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_edit": {
+        "n": 10,
+        "p50_ms": 2.5,
+        "p95_ms": 3.2,
+        "max_ms": 3.2,
+        "mean_ms": 2.6,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_administer": {
+        "n": 10,
+        "p50_ms": 1.3,
+        "p95_ms": 1.5,
+        "max_ms": 1.5,
+        "mean_ms": 1.3,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_projects_then_filter_locally": {
+        "n": 10,
+        "p50_ms": 2.6,
+        "p95_ms": 5.2,
+        "max_ms": 5.2,
+        "mean_ms": 2.9,
+        "samples_resolved": [
+          50000
+        ]
+      }
+    },
+    "stranger": {
+      "expected": {
+        "can_view": 0,
+        "can_edit": 0,
+        "can_administer": 0
+      },
+      "check_can_view": {
+        "n": 200,
+        "p50_ms": 3.2,
+        "p95_ms": 3.8,
+        "max_ms": 7.5,
+        "mean_ms": 3.2,
+        "wrong_answers": 0,
+        "allowed": 0
+      },
+      "check_can_edit": {
+        "n": 200,
+        "p50_ms": 3.1,
+        "p95_ms": 3.8,
+        "max_ms": 6.6,
+        "mean_ms": 3.1,
+        "wrong_answers": 0,
+        "allowed": 0
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 90.6,
+        "p95_ms": 100.8,
+        "max_ms": 107.2,
+        "mean_ms": 93.1
+      },
+      "list_can_view": {
+        "n": 10,
+        "p50_ms": 2.4,
+        "p95_ms": 2.9,
+        "max_ms": 2.9,
+        "mean_ms": 2.5,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_edit": {
+        "n": 10,
+        "p50_ms": 2.5,
+        "p95_ms": 2.9,
+        "max_ms": 2.9,
+        "mean_ms": 2.6,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_can_administer": {
+        "n": 10,
+        "p50_ms": 1.2,
+        "p95_ms": 1.4,
+        "max_ms": 1.4,
+        "mean_ms": 1.3,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "correct": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_projects_then_filter_locally": {
+        "n": 10,
+        "p50_ms": 2.4,
+        "p95_ms": 4.3,
+        "max_ms": 4.3,
+        "mean_ms": 2.6,
+        "samples_resolved": [
+          0
+        ]
+      }
+    }
+  }
+}

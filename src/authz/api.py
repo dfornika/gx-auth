@@ -29,7 +29,7 @@ router = Router(tags=["authz"])
 class CheckIn(Schema):
     user: str  # e.g. "user:abc"
     relation: str  # e.g. "can_view"
-    object: str  # e.g. "sample:42"
+    object: str  # e.g. "project:42"
     context: dict | None = None  # condition params, e.g. {"required_level": 3}
 
     @field_validator("user")
@@ -72,7 +72,7 @@ def check(request, payload: CheckIn):
 class ListObjectsIn(Schema):
     user: str
     relation: str
-    type: str  # object type, e.g. "sample"
+    type: str  # object type, e.g. "project"
     context: dict | None = None
 
     @field_validator("user")

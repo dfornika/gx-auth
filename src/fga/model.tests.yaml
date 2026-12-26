@@ -8,7 +8,13 @@ model_file: ./model.fga
 #   project:1 (root)  <- project:2 (child)  <- project:3 (grandchild)
 #     project:1: anne=admin, bob=member, carol=viewer
 #     project:2: dave=viewer   (direct role on the child only)
-#   sample:s1 -> project:1 ; sample:s2 -> project:2 ; analysis_output:a1 -> project:1
+#   Archive flags (each covers its subtree):
+#     project:20 READ-ONLY <- project:21 ; frank=admin, gina=member, hank=viewer on 20
+#     project:30 CLOSED    <- project:31 ; frank=admin, gina=member on 30
+#     project:40 (active)  <- project:41 READ-ONLY ; ivy=member on 40
+#   Groups:
+#     group:lab-x: gus=admin, mia=member
+#     group:lab-x#member is viewer on project:1 and member on project:40
 #   platform:gx: olga=admin, svc-sds=delegate
 #     project:4 is attached to platform:gx by a STORED edge (only as a model
 #     test; the control plane supplies this edge contextually instead).
@@ -34,15 +40,61 @@ tuples:
     relation: parent
     object: project:3
 
-  - user: project:1
-    relation: project
-    object: sample:s1
-  - user: project:2
-    relation: project
-    object: sample:s2
-  - user: project:1
-    relation: project
-    object: analysis_output:a1
+  # read-only tree
+  - user: project:20
+    relation: parent
+    object: project:21
+  - user: user:*
+    relation: read_only
+    object: project:20
+  - user: user:frank
+    relation: admin
+    object: project:20
+  - user: user:gina
+    relation: member
+    object: project:20
+  - user: user:hank
+    relation: viewer
+    object: project:20
+
+  # closed tree
+  - user: project:30
+    relation: parent
+    object: project:31
+  - user: user:*
+    relation: closed
+    object: project:30
+  - user: user:frank
+    relation: admin
+    object: project:30
+  - user: user:gina
+    relation: member
+    object: project:30
+
+  # active parent, read-only child
+  - user: project:40
+    relation: parent
+    object: project:41
+  - user: user:*
+    relation: read_only
+    object: project:41
+  - user: user:ivy
+    relation: member
+    object: project:40
+
+  # a group and its roles
+  - user: user:gus
+    relation: admin
+    object: group:lab-x
+  - user: user:mia
+    relation: member
+    object: group:lab-x
+  - user: group:lab-x#member
+    relation: viewer
+    object: project:1
+  - user: group:lab-x#member
+    relation: member
+    object: project:40
 
   - user: user:olga
     relation: admin
@@ -126,24 +178,6 @@ tests:
         assertions:
           can_view: false
 
-  - name: leaf-resources-inherit-through-the-hierarchy
-    check:
-      # sample:s2 is under the CHILD project:2; anne/carol have roles on the root
-      - user: user:anne
-        object: sample:s2
-        assertions:
-          can_view: true
-          can_edit: true
-      - user: user:carol
-        object: sample:s2
-        assertions:
-          can_view: true
-          can_edit: false
-      - user: user:dave
-        object: sample:s1
-        assertions:
-          can_view: false  # s1 is under the root, dave only has the child
-
   - name: list-objects-spans-the-subtree
     list_objects:
       # anne (admin of root) sees the whole project subtree
@@ -161,12 +195,6 @@ tests:
           can_view:
             - project:2
             - project:3
-      - user: user:anne
-        type: sample
-        assertions:
-          can_view:
-            - sample:s1
-            - sample:s2
 
   - name: platform-admin-reaches-projects-only-through-a-platform-edge
     check:
@@ -221,3 +249,148 @@ tests:
         assertions:
           can_view: false
           can_administer: false
+
+  - name: read-only-keeps-viewing-and-stops-changes
+    check:
+      - user: user:frank
+        object: project:20
+        assertions:
+          can_view: true
+          can_create: false
+          can_edit: false
+          can_delete: false
+          can_administer: true  # admins can still reopen it
+      - user: user:gina
+        object: project:20
+        assertions:
+          can_view: true
+          can_edit: false
+      - user: user:hank
+        object: project:20
+        assertions:
+          can_view: true
+      # the flag covers the subtree
+      - user: user:frank
+        object: project:21
+        assertions:
+          can_view: true
+          can_edit: false
+          can_delete: false
+          can_administer: true
+      - user: user:gina
+        object: project:21
+        assertions:
+          can_create: false
+
+  - name: closed-stops-all-data-access-but-not-administration
+    check:
+      - user: user:frank
+        object: project:30
+        assertions:
+          admin: true  # the grant is kept...
+          can_view: false  # ...but has no effect on data
+          can_create: false
+          can_edit: false
+          can_delete: false
+          can_administer: true
+      - user: user:gina
+        object: project:30
+        assertions:
+          member: true
+          can_view: false
+      - user: user:frank
+        object: project:31
+        assertions:
+          can_view: false
+          can_administer: true
+
+  - name: a-flag-on-a-child-does-not-reach-its-parent
+    check:
+      - user: user:ivy
+        object: project:40
+        assertions:
+          can_view: true
+          can_edit: true
+      - user: user:ivy
+        object: project:41
+        assertions:
+          can_view: true
+          can_edit: false
+
+  - name: group-members-hold-the-groups-roles
+    check:
+      # viewer through the group, inherited down the tree
+      - user: user:mia
+        object: project:1
+        assertions:
+          viewer: true
+          can_view: true
+          can_edit: false
+      - user: user:mia
+        object: project:3
+        assertions:
+          can_view: true
+      # a group admin is a member too
+      - user: user:gus
+        object: project:1
+        assertions:
+          can_view: true
+      # member through the group, with the archive flag still applying below
+      - user: user:mia
+        object: project:40
+        assertions:
+          can_edit: true
+          can_delete: false
+      - user: user:mia
+        object: project:41
+        assertions:
+          can_view: true
+          can_edit: false
+      # not in the group, no role
+      - user: user:erin
+        object: project:40
+        assertions:
+          can_view: false
+      - user: user:mia
+        object: group:lab-x
+        assertions:
+          member: true
+          admin: false
+
+  - name: lists-leave-out-closed-projects-and-honour-read-only
+    list_objects:
+      - user: user:frank
+        type: project
+        assertions:
+          can_view:
+            - project:20
+            - project:21
+          can_edit: []
+          can_administer:
+            - project:20
+            - project:21
+            - project:30
+            - project:31
+      - user: user:mia
+        type: project
+        assertions:
+          can_view:
+            - project:1
+            - project:2
+            - project:3
+            - project:40
+            - project:41
+          can_edit:
+            - project:40
+
+  - name: platform-admin-can-reopen-a-closed-project-but-not-read-it
+    tuples:
+      - user: platform:gx
+        relation: platform
+        object: project:30
+    check:
+      - user: user:olga
+        object: project:30
+        assertions:
+          can_administer: true
+          can_view: false

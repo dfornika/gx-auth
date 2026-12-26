@@ -87,7 +87,7 @@ class ExpandForm(forms.Form):
 
     object = forms.CharField(
         label="Object",
-        help_text="Fully qualified, e.g. “project:demo-sub” or “sample:demo-s2”.",
+        help_text="Fully qualified, e.g. “project:demo-sub” or “group:lab-x”.",
     )
     relation = forms.CharField(
         label="Relation",

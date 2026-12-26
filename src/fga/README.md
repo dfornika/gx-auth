@@ -37,7 +37,10 @@ just fga-seed
 ```
 
 Then the live store answers the same way the offline tests assert, e.g.
-`just fga-check user:alice can_delete project:demo` → `allowed: true`.
+`just fga-check user:alice can_delete project:demo` → `allowed: true`, and
+`just fga-check user:alice can_edit project:demo-sub` → `allowed: false`
+(`demo-sub` is read-only). `dana` can view `demo-sub` through the
+`demo-lab` group.
 
 Batch-import any CSV/JSON/YAML file with `just fga-tuple-import <path>`. The CSV
 header is:

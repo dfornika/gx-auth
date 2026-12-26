@@ -5,8 +5,10 @@ replaces the July 2026 working notes, which are in git history.
 
 ## Built
 
-- **Model.** Projects with nested inheritance; samples and analysis outputs
-  inheriting from their project; a `platform` type for control-plane roles.
+- **Model.** Projects with nested inheritance, read-only and closed flags that
+  cover a subtree, groups that hold roles, and a `platform` type for
+  control-plane roles. No resource types: services filter their own rows by
+  project.
   Covered by offline model tests (doc 002).
 - **Control-plane API.** `check`, `list-objects`, and audited `grants`. The
   API authorizes its own callers: an actor needs `can_administer` to change a
@@ -46,8 +48,10 @@ replaces the July 2026 working notes, which are in git history.
    store, and the audit log with live tuples. Only role grants are audited, so
    structural tuples need a separate "not audited by design" category, or
    every one of them will show as drift.
-5. **`ListObjects` at realistic volume.** Not yet measured. It needs no cloud
-   resources and decides whether resource-level tuples are viable.
+5. **`ListObjects` at realistic volume.** Measured locally (`bench/`): with
+   model v2's archive flags, a project Check takes about 3 ms and listing 840
+   projects under 7 ms. Resource-level tuples were dropped from the model
+   instead of scaled. Left open: real lab numbers and production hardware.
 6. **Token handling** (doc 004). The SDK accepts only ID tokens, which shuts
    out machine-to-machine clients, and SDS's own bearer validation is too
    loose.
