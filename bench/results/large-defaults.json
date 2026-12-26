@@ -1,0 +1,646 @@
+{
+  "profile": "large",
+  "label": "defaults",
+  "shape": {
+    "top": 10,
+    "branching": 3,
+    "depth": 4,
+    "samples": 300000,
+    "hot_samples": 50000,
+    "projects": 400,
+    "leaves": 270,
+    "analysis_outputs": 150000,
+    "grants": 632,
+    "tuples": 451022
+  },
+  "store_id": "01MARFA7M0APTKTR1QSCWHHCHE",
+  "subjects": {
+    "lab_admin": {
+      "expected": {
+        "project": 400,
+        "sample": 300000,
+        "analysis_output": 150000
+      },
+      "check_sample": {
+        "n": 200,
+        "p50_ms": 4.4,
+        "p95_ms": 5.7,
+        "max_ms": 9.4,
+        "mean_ms": 4.6,
+        "wrong_answers": 0,
+        "allowed": 200
+      },
+      "check_project": {
+        "n": 100,
+        "p50_ms": 3.5,
+        "p95_ms": 4.6,
+        "max_ms": 7.2,
+        "mean_ms": 3.7
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 72.5,
+        "p95_ms": 77.1,
+        "max_ms": 77.6,
+        "mean_ms": 72.4
+      },
+      "list_project": {
+        "n": 10,
+        "p50_ms": 8.9,
+        "p95_ms": 12.5,
+        "max_ms": 12.5,
+        "mean_ms": 9.6,
+        "returned": [
+          400
+        ],
+        "expected": 400,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_sample": {
+        "n": 10,
+        "p50_ms": 258.6,
+        "p95_ms": 361.1,
+        "max_ms": 361.1,
+        "mean_ms": 277.6,
+        "returned": [
+          1000
+        ],
+        "expected": 300000,
+        "truncated": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_analysis_output": {
+        "n": 10,
+        "p50_ms": 166.7,
+        "p95_ms": 296.7,
+        "max_ms": 296.7,
+        "mean_ms": 177.5,
+        "returned": [
+          1000
+        ],
+        "expected": 150000,
+        "truncated": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "streamed_list_sample": {
+        "total": {
+          "n": 3,
+          "p50_ms": 13374.4,
+          "p95_ms": 13888.4,
+          "max_ms": 13888.4,
+          "mean_ms": 13172.4
+        },
+        "first_object": {
+          "n": 3,
+          "p50_ms": 137.0,
+          "p95_ms": 142.8,
+          "max_ms": 142.8,
+          "mean_ms": 126.3
+        },
+        "returned": [
+          230052,
+          254825,
+          257404
+        ],
+        "expected": 300000,
+        "errors": 0,
+        "error_sample": []
+      },
+      "mitigation_projects_then_local": {
+        "n": 10,
+        "p50_ms": 8.7,
+        "p95_ms": 13.3,
+        "max_ms": 13.3,
+        "mean_ms": 9.0,
+        "samples_resolved": [
+          300000
+        ]
+      }
+    },
+    "branch_member": {
+      "expected": {
+        "project": 40,
+        "sample": 74185,
+        "analysis_output": 37202
+      },
+      "check_sample": {
+        "n": 200,
+        "p50_ms": 4.7,
+        "p95_ms": 5.3,
+        "max_ms": 7.9,
+        "mean_ms": 4.7,
+        "wrong_answers": 0,
+        "allowed": 42
+      },
+      "check_project": {
+        "n": 100,
+        "p50_ms": 4.0,
+        "p95_ms": 4.9,
+        "max_ms": 5.4,
+        "mean_ms": 4.1
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 81.7,
+        "p95_ms": 86.9,
+        "max_ms": 87.0,
+        "mean_ms": 81.1
+      },
+      "list_project": {
+        "n": 10,
+        "p50_ms": 5.9,
+        "p95_ms": 8.4,
+        "max_ms": 8.4,
+        "mean_ms": 6.4,
+        "returned": [
+          40
+        ],
+        "expected": 40,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_sample": {
+        "n": 10,
+        "p50_ms": 147.7,
+        "p95_ms": 164.8,
+        "max_ms": 164.8,
+        "mean_ms": 149.7,
+        "returned": [
+          1000
+        ],
+        "expected": 74185,
+        "truncated": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_analysis_output": {
+        "n": 10,
+        "p50_ms": 80.9,
+        "p95_ms": 110.0,
+        "max_ms": 110.0,
+        "mean_ms": 84.8,
+        "returned": [
+          1000
+        ],
+        "expected": 37202,
+        "truncated": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "streamed_list_sample": {
+        "total": {
+          "n": 3,
+          "p50_ms": 4022.3,
+          "p95_ms": 4030.5,
+          "max_ms": 4030.5,
+          "mean_ms": 3990.6
+        },
+        "first_object": {
+          "n": 3,
+          "p50_ms": 86.8,
+          "p95_ms": 103.8,
+          "max_ms": 103.8,
+          "mean_ms": 89.1
+        },
+        "returned": [
+          74185
+        ],
+        "expected": 74185,
+        "errors": 0,
+        "error_sample": []
+      },
+      "mitigation_projects_then_local": {
+        "n": 10,
+        "p50_ms": 6.2,
+        "p95_ms": 8.3,
+        "max_ms": 8.3,
+        "mean_ms": 6.5,
+        "samples_resolved": [
+          74185
+        ]
+      }
+    },
+    "mid_viewer": {
+      "expected": {
+        "project": 13,
+        "sample": 8365,
+        "analysis_output": 4165
+      },
+      "check_sample": {
+        "n": 200,
+        "p50_ms": 4.6,
+        "p95_ms": 5.7,
+        "max_ms": 8.8,
+        "mean_ms": 4.7,
+        "wrong_answers": 0,
+        "allowed": 7
+      },
+      "check_project": {
+        "n": 100,
+        "p50_ms": 4.2,
+        "p95_ms": 5.1,
+        "max_ms": 10.1,
+        "mean_ms": 4.3
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 85.9,
+        "p95_ms": 93.2,
+        "max_ms": 93.6,
+        "mean_ms": 85.2
+      },
+      "list_project": {
+        "n": 10,
+        "p50_ms": 4.8,
+        "p95_ms": 6.2,
+        "max_ms": 6.2,
+        "mean_ms": 4.7,
+        "returned": [
+          13
+        ],
+        "expected": 13,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_sample": {
+        "n": 10,
+        "p50_ms": 26.1,
+        "p95_ms": 30.0,
+        "max_ms": 30.0,
+        "mean_ms": 26.7,
+        "returned": [
+          1000
+        ],
+        "expected": 8365,
+        "truncated": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_analysis_output": {
+        "n": 10,
+        "p50_ms": 17.0,
+        "p95_ms": 19.9,
+        "max_ms": 19.9,
+        "mean_ms": 17.5,
+        "returned": [
+          1000
+        ],
+        "expected": 4165,
+        "truncated": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "streamed_list_sample": {
+        "total": {
+          "n": 3,
+          "p50_ms": 466.6,
+          "p95_ms": 467.9,
+          "max_ms": 467.9,
+          "mean_ms": 463.8
+        },
+        "first_object": {
+          "n": 3,
+          "p50_ms": 23.4,
+          "p95_ms": 30.4,
+          "max_ms": 30.4,
+          "mean_ms": 25.5
+        },
+        "returned": [
+          8365
+        ],
+        "expected": 8365,
+        "errors": 0,
+        "error_sample": []
+      },
+      "mitigation_projects_then_local": {
+        "n": 10,
+        "p50_ms": 4.8,
+        "p95_ms": 8.3,
+        "max_ms": 8.3,
+        "mean_ms": 5.2,
+        "samples_resolved": [
+          8365
+        ]
+      }
+    },
+    "leaf_viewer": {
+      "expected": {
+        "project": 1,
+        "sample": 918,
+        "analysis_output": 462
+      },
+      "check_sample": {
+        "n": 200,
+        "p50_ms": 5.1,
+        "p95_ms": 7.0,
+        "max_ms": 8.8,
+        "mean_ms": 5.3,
+        "wrong_answers": 0,
+        "allowed": 1
+      },
+      "check_project": {
+        "n": 100,
+        "p50_ms": 4.4,
+        "p95_ms": 5.4,
+        "max_ms": 8.1,
+        "mean_ms": 4.4
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 81.0,
+        "p95_ms": 86.9,
+        "max_ms": 90.2,
+        "mean_ms": 79.0
+      },
+      "list_project": {
+        "n": 10,
+        "p50_ms": 3.4,
+        "p95_ms": 4.4,
+        "max_ms": 4.4,
+        "mean_ms": 3.5,
+        "returned": [
+          1
+        ],
+        "expected": 1,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_sample": {
+        "n": 10,
+        "p50_ms": 6.1,
+        "p95_ms": 8.8,
+        "max_ms": 8.8,
+        "mean_ms": 6.5,
+        "returned": [
+          918
+        ],
+        "expected": 918,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_analysis_output": {
+        "n": 10,
+        "p50_ms": 4.8,
+        "p95_ms": 8.0,
+        "max_ms": 8.0,
+        "mean_ms": 5.1,
+        "returned": [
+          462
+        ],
+        "expected": 462,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "streamed_list_sample": {
+        "total": {
+          "n": 3,
+          "p50_ms": 54.3,
+          "p95_ms": 55.7,
+          "max_ms": 55.7,
+          "mean_ms": 54.6
+        },
+        "first_object": {
+          "n": 3,
+          "p50_ms": 5.2,
+          "p95_ms": 6.5,
+          "max_ms": 6.5,
+          "mean_ms": 5.6
+        },
+        "returned": [
+          918
+        ],
+        "expected": 918,
+        "errors": 0,
+        "error_sample": []
+      },
+      "mitigation_projects_then_local": {
+        "n": 10,
+        "p50_ms": 3.3,
+        "p95_ms": 4.5,
+        "max_ms": 4.5,
+        "mean_ms": 3.5,
+        "samples_resolved": [
+          918
+        ]
+      }
+    },
+    "hot_viewer": {
+      "expected": {
+        "project": 1,
+        "sample": 50000,
+        "analysis_output": 24992
+      },
+      "check_sample": {
+        "n": 200,
+        "p50_ms": 4.5,
+        "p95_ms": 5.9,
+        "max_ms": 9.1,
+        "mean_ms": 4.6,
+        "wrong_answers": 0,
+        "allowed": 35
+      },
+      "check_project": {
+        "n": 100,
+        "p50_ms": 3.9,
+        "p95_ms": 5.1,
+        "max_ms": 9.3,
+        "mean_ms": 4.1
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 74.8,
+        "p95_ms": 86.9,
+        "max_ms": 97.5,
+        "mean_ms": 75.5
+      },
+      "list_project": {
+        "n": 10,
+        "p50_ms": 3.2,
+        "p95_ms": 4.1,
+        "max_ms": 4.1,
+        "mean_ms": 3.3,
+        "returned": [
+          1
+        ],
+        "expected": 1,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_sample": {
+        "n": 10,
+        "p50_ms": 52.9,
+        "p95_ms": 54.5,
+        "max_ms": 54.5,
+        "mean_ms": 53.0,
+        "returned": [
+          1000
+        ],
+        "expected": 50000,
+        "truncated": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_analysis_output": {
+        "n": 10,
+        "p50_ms": 37.1,
+        "p95_ms": 50.0,
+        "max_ms": 50.0,
+        "mean_ms": 38.2,
+        "returned": [
+          1000
+        ],
+        "expected": 24992,
+        "truncated": true,
+        "errors": 0,
+        "error_sample": []
+      },
+      "streamed_list_sample": {
+        "total": {
+          "n": 3,
+          "p50_ms": 2664.5,
+          "p95_ms": 2680.3,
+          "max_ms": 2680.3,
+          "mean_ms": 2661.8
+        },
+        "first_object": {
+          "n": 3,
+          "p50_ms": 7.7,
+          "p95_ms": 8.1,
+          "max_ms": 8.1,
+          "mean_ms": 7.6
+        },
+        "returned": [
+          50000
+        ],
+        "expected": 50000,
+        "errors": 0,
+        "error_sample": []
+      },
+      "mitigation_projects_then_local": {
+        "n": 10,
+        "p50_ms": 2.8,
+        "p95_ms": 4.7,
+        "max_ms": 4.7,
+        "mean_ms": 3.0,
+        "samples_resolved": [
+          50000
+        ]
+      }
+    },
+    "stranger": {
+      "expected": {
+        "project": 0,
+        "sample": 0,
+        "analysis_output": 0
+      },
+      "check_sample": {
+        "n": 200,
+        "p50_ms": 4.6,
+        "p95_ms": 6.0,
+        "max_ms": 8.9,
+        "mean_ms": 4.7,
+        "wrong_answers": 0,
+        "allowed": 0
+      },
+      "check_project": {
+        "n": 100,
+        "p50_ms": 3.8,
+        "p95_ms": 4.9,
+        "max_ms": 8.2,
+        "mean_ms": 3.9
+      },
+      "batch_check_50": {
+        "n": 20,
+        "p50_ms": 71.3,
+        "p95_ms": 85.9,
+        "max_ms": 86.0,
+        "mean_ms": 71.7
+      },
+      "list_project": {
+        "n": 10,
+        "p50_ms": 3.1,
+        "p95_ms": 4.5,
+        "max_ms": 4.5,
+        "mean_ms": 3.3,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_sample": {
+        "n": 10,
+        "p50_ms": 2.9,
+        "p95_ms": 3.5,
+        "max_ms": 3.5,
+        "mean_ms": 2.9,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "list_analysis_output": {
+        "n": 10,
+        "p50_ms": 2.7,
+        "p95_ms": 2.9,
+        "max_ms": 2.9,
+        "mean_ms": 2.6,
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "truncated": false,
+        "errors": 0,
+        "error_sample": []
+      },
+      "streamed_list_sample": {
+        "total": {
+          "n": 3,
+          "p50_ms": 3.0,
+          "p95_ms": 3.0,
+          "max_ms": 3.0,
+          "mean_ms": 2.9
+        },
+        "first_object": {},
+        "returned": [
+          0
+        ],
+        "expected": 0,
+        "errors": 0,
+        "error_sample": []
+      },
+      "mitigation_projects_then_local": {
+        "n": 10,
+        "p50_ms": 2.8,
+        "p95_ms": 4.6,
+        "max_ms": 4.6,
+        "mean_ms": 3.0,
+        "samples_resolved": [
+          0
+        ]
+      }
+    }
+  },
+  "check_new_client_per_call": {
+    "n": 200,
+    "p50_ms": 11.6,
+    "p95_ms": 14.3,
+    "max_ms": 15.9,
+    "mean_ms": 11.9
+  }
+}

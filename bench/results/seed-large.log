@@ -1,0 +1,3 @@
+shape: {'top': 10, 'branching': 3, 'depth': 4, 'samples': 300000, 'hot_samples': 50000, 'projects': 400, 'leaves': 270, 'analysis_outputs': 150000, 'grants': 632, 'tuples': 451022}
+seeded 451,022 tuples in 92s (4,899/s)
+01MARFA7M0APTKTR1QSCWHHCHE

@@ -1,0 +1,20 @@
+[project]
+name = "gx-auth-bench"
+version = "0.1.0"
+description = "Load harness: Check and ListObjects timings against a local OpenFGA"
+requires-python = ">=3.12"
+dependencies = [
+    "openfga-sdk>=0.9",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# E501: as in src/. B023: the per-subject lambdas are called at once, inside the loop.
+ignore = ["E501", "B023"]
