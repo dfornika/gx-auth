@@ -30,7 +30,7 @@ services:
       retries: 10
 
   openfga-migrate:
-    image: openfga/openfga:latest
+    image: openfga/openfga:v1.23.1
     command: migrate
     environment:
       OPENFGA_DATASTORE_ENGINE: postgres
@@ -40,7 +40,7 @@ services:
         condition: service_healthy
 
   openfga:
-    image: openfga/openfga:latest
+    image: openfga/openfga:v1.23.1
     command: run
     environment:
       OPENFGA_DATASTORE_ENGINE: postgres

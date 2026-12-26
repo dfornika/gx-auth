@@ -9,8 +9,8 @@ Model authoring/writing uses the **OpenFGA CLI** (`fga`), which understands the
 `.fga` DSL. The runtime Python SDK (`authz/services/fga.py`) is only used for
 `check` / `list_objects` / tuple writes.
 
-The `fga` CLI is available as the `openfga/cli` container image. The justfile
-wraps the common flows:
+The `fga` CLI is available as the `openfga/cli` container image, pinned in the
+justfile (`_FGA_CLI`) and CI. The justfile wraps the common flows:
 
 ```shell
 # One-time: create a store and capture its id into your .env as FGA_STORE_ID

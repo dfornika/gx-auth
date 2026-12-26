@@ -53,8 +53,9 @@ replaces the July 2026 working notes, which are in git history.
 8. **Service-specific permissions.** `can_create` means "submit sequences" in
    SDS, and would mean something else elsewhere. Consider permissions named
    per service, derived from the shared roles.
-9. **Deployment.** No cloud deployment yet. Pin the OpenFGA image: `compose.yml`
-   uses `openfga/openfga:latest`.
+9. **Deployment.** No cloud deployment yet. The engine image is pinned to
+   `openfga/openfga:v1.23.1` and the CLI to `openfga/cli:v0.9.0` (compose,
+   justfile, CI); bump them together.
 
 ### Inspector follow-ups
 
