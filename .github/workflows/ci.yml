@@ -71,6 +71,12 @@ jobs:
         run: >
           docker run --rm -v "${{ github.workspace }}/src/fga:/work:ro"
           ${{ env.FGA_CLI_IMAGE }} model test --tests /work/model.tests.yaml
+      - name: model.json matches model.fga
+        run: |
+          docker run --rm -v "${{ github.workspace }}/src/fga:/work:ro" \
+            ${{ env.FGA_CLI_IMAGE }} model transform --file /work/model.fga > /tmp/compiled.json
+          python3 -c 'import json, sys; sys.exit(json.load(open("/tmp/compiled.json")) != json.load(open("src/fga/model.json")))' \
+            || { echo "src/fga/model.json is stale: recompile it with the fga CLI (model transform)"; exit 1; }
 
   fga-authn:
     # The engine refuses calls without its preshared key (STATUS item 2).

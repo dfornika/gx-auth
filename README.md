@@ -16,8 +16,8 @@ revoking roles, and the admin tools around it.
 
 Tokens carry identity only. Every permission is answered at request time by
 OpenFGA, from relationships such as "this user is an admin of this project"
-and "this sample belongs to this project". Roles are granted on projects and
-flow down nested projects to the resources in them. The whole stack is
+and "this project sits under that one". Roles are granted on projects and flow
+down nested projects; each service filters its own resources by project. The whole stack is
 self-hostable, so no part of the authorization ties the platform to one
 cloud.
 

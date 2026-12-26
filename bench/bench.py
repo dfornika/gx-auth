@@ -1,16 +1,23 @@
-"""Time Check and ListObjects against a local OpenFGA seeded at realistic volume.
+"""Time Check and ListObjects on projects against a local OpenFGA.
 
-Answers STATUS.md item 5 / doc 003 "Performance": can resource-level tuples
-(`project:P project sample:S`) hold up when services call ListObjects?
+Model v2 has no resource types: services list the projects a user can see and
+filter their own rows. So this measures what services now ask the engine,
+Check and ListObjects on `project`, with the read-only and closed flags in
+place, since `but not` exclusions can slow ListObjects (STATUS item 5).
 
     uv run bench.py seed  --profile medium            # new store, prints its id
-    uv run bench.py run   --profile medium --store-id ID --label defaults
+    uv run bench.py run   --profile medium --store-id ID --label v2-flags
     uv run bench.py all   --profile small             # seed + run in one go
+
+    # the same tree on the previous model, without flags, for comparison
+    uv run bench.py all --profile small --model old-model.json --no-flags --label v1-noflags
 
 Profiles (PROFILES below) are guesses at a public health genomics lab, not
 measured numbers: change them, or override with --top/--branching/--depth/
 --samples/--hot-samples. The same --seed gives the same tree, so `run` can
-re-derive expected answers for a store seeded earlier.
+re-derive expected answers for a store seeded earlier. Samples are never
+written to the engine; they stand in for a service's own rows in the
+"list projects, then filter locally" pattern.
 
 Writes go through the Write API (100 tuples per call), never SQL.
 """
@@ -50,9 +57,11 @@ PROFILES: dict[str, dict] = {
     "small": dict(top=5, branching=3, depth=3, samples=10_000, hot_samples=3_000),
     "medium": dict(top=10, branching=4, depth=3, samples=100_000, hot_samples=20_000),
     "large": dict(top=10, branching=3, depth=4, samples=300_000, hot_samples=50_000),
+    # "hundreds of projects per admin, unlikely over 1,000"
+    "wide": dict(top=40, branching=4, depth=3, samples=300_000, hot_samples=50_000),
 }
-OUTPUTS_PER_SAMPLE = 0.5  # analysis_output objects per sample
 BACKGROUND_USERS = 300  # users with 1-3 random role grants, so the tuple table isn't only ours
+EDIT_ROLES = {"admin", "member"}
 
 
 @dataclass
@@ -64,9 +73,12 @@ class World:
     leaves: list[str] = field(default_factory=list)
     hot: str = ""
     sample_project: dict[str, str] = field(default_factory=dict)
-    output_project: dict[str, str] = field(default_factory=dict)
     grants: list[tuple[str, str, str]] = field(default_factory=list)  # (user, role, project)
     subjects: dict[str, str] = field(default_factory=dict)  # label -> user id
+    # archive flags: the project each is written on (it covers the subtree)
+    read_only: list[str] = field(default_factory=list)
+    closed: list[str] = field(default_factory=list)
+    flags_on: bool = True
 
     def descendants(self, p: str) -> set[str]:
         out, stack = {p}, [p]
@@ -76,17 +88,31 @@ class World:
                 stack.append(c)
         return out
 
-    def visible_projects(self, user: str) -> set[str]:
-        vis: set[str] = set()
-        for u, _role, p in self.grants:
-            if u == user:
-                vis |= self.descendants(p)
-        return vis
+    def _covered(self, roots: list[str]) -> set[str]:
+        if not self.flags_on or not roots:
+            return set()
+        return set().union(*(self.descendants(r) for r in roots))
+
+    def _granted(self, user: str, roles: set[str] | None = None) -> set[str]:
+        out: set[str] = set()
+        for u, role, p in self.grants:
+            if u == user and (roles is None or role in roles):
+                out |= self.descendants(p)
+        return out
+
+    def can_view(self, user: str) -> set[str]:
+        return self._granted(user) - self._covered(self.closed)
+
+    def can_edit(self, user: str) -> set[str]:
+        return self._granted(user, EDIT_ROLES) - self._covered(self.closed + self.read_only)
+
+    def can_administer(self, user: str) -> set[str]:
+        return self._granted(user, {"admin"})
 
 
-def build_world(p: dict, seed: int) -> World:
+def build_world(p: dict, seed: int, flags: bool) -> World:
     rng = random.Random(seed)
-    w = World()
+    w = World(flags_on=flags)
 
     def add(pid: str, parent: str | None, lvl: int) -> None:
         w.projects.append(pid)
@@ -109,9 +135,19 @@ def build_world(p: dict, seed: int) -> World:
     others = [lf for lf in w.leaves if lf != w.hot]
     for i in range(n):
         w.sample_project[f"s{i}"] = w.hot if i < hot_n else rng.choice(others)
-    sample_ids = list(w.sample_project)
-    for i in range(int(n * OUTPUTS_PER_SAMPLE)):
-        w.output_project[f"o{i}"] = w.sample_project[rng.choice(sample_ids)]
+
+    # Archive flags: the last top-level tree closed, the one before it
+    # read-only, and inside p0 (which holds the hot leaf) a read-only subtree
+    # and a closed leaf. Chosen whether or not `flags` is on; only seeding and
+    # the expected answers depend on it.
+    top = p["top"]
+    if top >= 4:
+        w.closed.append(f"p{top - 1}")
+        w.read_only.append(f"p{top - 2}")
+    if "p0-1" in w.level:
+        w.read_only.append("p0-1")
+    if "p0-2" in w.level:
+        w.closed.append(sorted(x for x in w.descendants("p0-2") if x in w.leaves)[0])
 
     tops = [x for x in w.projects if w.level[x] == 1]
     mids = [x for x in w.projects if w.level[x] == 2 and not x.startswith("p0-")]
@@ -142,14 +178,12 @@ def world_tuples(w: World) -> list[ClientTuple]:
         for c in w.parent
     ]
     t += [ClientTuple(user=u, relation=r, object=f"project:{p}") for u, r, p in set(w.grants)]
-    t += [
-        ClientTuple(user=f"project:{p}", relation="project", object=f"sample:{s}")
-        for s, p in w.sample_project.items()
-    ]
-    t += [
-        ClientTuple(user=f"project:{p}", relation="project", object=f"analysis_output:{o}")
-        for o, p in w.output_project.items()
-    ]
+    if w.flags_on:
+        t += [
+            ClientTuple(user="user:*", relation=flag, object=f"project:{p}")
+            for flag, roots in (("read_only", w.read_only), ("closed", w.closed))
+            for p in roots
+        ]
     return t
 
 
@@ -164,32 +198,24 @@ def fga_config(url: str, store_id: str | None = None) -> ClientConfiguration:
     return ClientConfiguration(api_url=url, store_id=store_id, credentials=credentials)
 
 
-async def seed(url: str, w: World, concurrency: int) -> tuple[str, str]:
+async def seed(url: str, w: World, model_json: Path, concurrency: int) -> tuple[str, str]:
     async with AsyncClient(fga_config(url)) as fga:
         store = await fga.create_store(body={"name": f"bench-{int(time.time())}"})
         fga.set_store_id(store.id)
-        model = await fga.write_authorization_model(json.loads(MODEL_JSON.read_text()))
+        model = await fga.write_authorization_model(json.loads(model_json.read_text()))
         fga.set_authorization_model_id(model.authorization_model_id)
         tuples = world_tuples(w)
         chunks = [tuples[i : i + 100] for i in range(0, len(tuples), 100)]
         sem = asyncio.Semaphore(concurrency)
-        done = 0
         t0 = time.perf_counter()
 
         async def one(chunk: list[ClientTuple]) -> None:
-            nonlocal done
             async with sem:
                 await fga.write(ClientWriteRequest(writes=chunk))
-                done += 1
-                if done % 200 == 0:
-                    print(f"  {done * 100:>8,} / {len(tuples):,} tuples", file=sys.stderr)
 
         await asyncio.gather(*(one(c) for c in chunks))
         dt = time.perf_counter() - t0
-        print(
-            f"seeded {len(tuples):,} tuples in {dt:.0f}s ({len(tuples) / dt:,.0f}/s)",
-            file=sys.stderr,
-        )
+        print(f"seeded {len(tuples):,} tuples in {dt:.1f}s", file=sys.stderr)
         return store.id, model.authorization_model_id
 
 
@@ -221,10 +247,11 @@ def timed(fn, n: int) -> tuple[list[float], list]:
 
 def run(url: str, store_id: str, w: World, args) -> dict:
     rng = random.Random(args.seed + 1)
-    cfg = fga_config(url, store_id)
-    fga = SyncClient(cfg)  # one reused client, as a hardened SDK would do
-    samples = list(w.sample_project)
+    fga = SyncClient(fga_config(url, store_id))  # one reused client, as SDK 0.3.0 does
     results: dict = {"subjects": {}}
+    by_project: dict[str, list[str]] = {}
+    for s, p in w.sample_project.items():
+        by_project.setdefault(p, []).append(s)
 
     # warm-up: model cache, connection pool
     for _ in range(20):
@@ -233,50 +260,37 @@ def run(url: str, store_id: str, w: World, args) -> dict:
         )
 
     for label, user in w.subjects.items():
-        vis = w.visible_projects(user)
-        exp = {
-            "project": len(vis),
-            "sample": sum(1 for p in w.sample_project.values() if p in vis),
-            "analysis_output": sum(1 for p in w.output_project.values() if p in vis),
+        expected = {
+            "can_view": w.can_view(user),
+            "can_edit": w.can_edit(user),
+            "can_administer": w.can_administer(user),
         }
-        r: dict = {"expected": exp}
-        print(f"[{label}] expects {exp}", file=sys.stderr)
+        r: dict = {"expected": {k: len(v) for k, v in expected.items()}}
+        print(f"[{label}] expects {r['expected']}", file=sys.stderr)
 
-        # Check: one random sample per call; split by expected answer; verify.
-        picks = [rng.choice(samples) for _ in range(args.check_iters)]
-        it = iter(picks)
-        lat, out = timed(
-            lambda: (
-                fga.check(
-                    ClientCheckRequest(user=user, relation="can_view", object=f"sample:{next(it)}")
-                ).allowed
-            ),
-            args.check_iters,
-        )
-        wrong = sum(
-            1 for s, a in zip(picks, out, strict=True) if a is not (w.sample_project[s] in vis)
-        )
-        r["check_sample"] = stats(lat) | {
-            "wrong_answers": wrong,
-            "allowed": sum(1 for a in out if a is True),
-        }
+        # Check on random projects, verified against the generated tree and flags.
+        for rel in ("can_view", "can_edit"):
+            picks = [rng.choice(w.projects) for _ in range(args.check_iters)]
+            it = iter(picks)
+            lat, out = timed(
+                lambda: (
+                    fga.check(
+                        ClientCheckRequest(user=user, relation=rel, object=f"project:{next(it)}")
+                    ).allowed
+                ),
+                args.check_iters,
+            )
+            wrong = sum(1 for p, a in zip(picks, out, strict=True) if a is not (p in expected[rel]))
+            r[f"check_{rel}"] = stats(lat) | {
+                "wrong_answers": wrong,
+                "allowed": sum(1 for a in out if a is True),
+            }
 
-        # Check on a project (the "check at project level" mitigation's first step)
-        lat, _ = timed(
-            lambda: fga.check(
-                ClientCheckRequest(
-                    user=user, relation="can_view", object=f"project:{rng.choice(w.projects)}"
-                )
-            ),
-            args.check_iters // 2,
-        )
-        r["check_project"] = stats(lat)
-
-        # BatchCheck: a page of 50 samples, as a list view filtering one page would.
+        # BatchCheck: a page of 50 projects, as a list view filtering one page would.
         def batch() -> int:
             items = [
                 ClientBatchCheckItem(
-                    user=user, relation="can_view", object=f"sample:{rng.choice(samples)}"
+                    user=user, relation="can_view", object=f"project:{rng.choice(w.projects)}"
                 )
                 for _ in range(50)
             ]
@@ -285,59 +299,29 @@ def run(url: str, store_id: str, w: World, args) -> dict:
         lat, _ = timed(batch, args.batch_iters)
         r["batch_check_50"] = stats(lat)
 
-        # ListObjects per type
-        for typ in ("project", "sample", "analysis_output"):
+        # ListObjects on projects, per permission, verified.
+        for rel in ("can_view", "can_edit", "can_administer"):
             lat, out = timed(
                 lambda: (
                     fga.list_objects(
-                        ClientListObjectsRequest(user=user, relation="can_view", type=typ)
+                        ClientListObjectsRequest(user=user, relation=rel, type="project")
                     ).objects
                 ),
                 args.list_iters,
             )
             ok = [o for o in out if not isinstance(o, Exception)]
             errs = [type(o).__name__ + ": " + str(o)[:160] for o in out if isinstance(o, Exception)]
-            counts = sorted({len(o) for o in ok})
-            r[f"list_{typ}"] = stats(lat) | {
-                "returned": counts,
-                "expected": exp[typ],
-                "truncated": bool(ok) and max(counts) < exp[typ],
+            want = {f"project:{p}" for p in expected[rel]}
+            r[f"list_{rel}"] = stats(lat) | {
+                "returned": sorted({len(o) for o in ok}),
+                "expected": len(want),
+                "correct": bool(ok) and all(set(o) == want for o in ok),
                 "errors": len(errs),
                 "error_sample": errs[:1],
             }
 
-        # Streamed ListObjects for samples: time to first object and to the end.
-        firsts, totals, counts, serrs = [], [], [], []
-        for _ in range(args.stream_iters):
-            t0, first, n = time.perf_counter(), None, 0
-            try:
-                for _obj in fga.streamed_list_objects(
-                    ClientListObjectsRequest(user=user, relation="can_view", type="sample")
-                ):
-                    n += 1
-                    if first is None:
-                        first = time.perf_counter() - t0
-            except Exception as e:
-                serrs.append(type(e).__name__ + ": " + str(e)[:160])
-            totals.append(time.perf_counter() - t0)
-            counts.append(n)
-            if first is not None:
-                firsts.append(first)
-        r["streamed_list_sample"] = {
-            "total": stats(totals),
-            "first_object": stats(firsts),
-            "returned": sorted(set(counts)),
-            "expected": exp["sample"],
-            "errors": len(serrs),
-            "error_sample": serrs[:1],
-        }
-
-        # Mitigation: ListObjects over projects, then resolve samples locally
-        # (an in-memory index stands in for the service's own database).
-        by_project: dict[str, list[str]] = {}
-        for s, p in w.sample_project.items():
-            by_project.setdefault(p, []).append(s)
-
+        # The service pattern: list projects, then resolve its own rows locally
+        # (an in-memory index stands in for the service's database).
         def via_projects() -> int:
             ps = fga.list_objects(
                 ClientListObjectsRequest(user=user, relation="can_view", type="project")
@@ -345,24 +329,12 @@ def run(url: str, store_id: str, w: World, args) -> dict:
             return sum(len(by_project.get(p.split(":", 1)[1], ())) for p in ps)
 
         lat, out = timed(via_projects, args.list_iters)
-        r["mitigation_projects_then_local"] = stats(lat) | {
+        r["list_projects_then_filter_locally"] = stats(lat) | {
             "samples_resolved": sorted({o for o in out if isinstance(o, int)})
         }
 
         results["subjects"][label] = r
     fga.close()
-
-    # The SDK today builds a new client on every call (STATUS item 7). Compare.
-    def fresh_check() -> bool:
-        with SyncClient(cfg) as c:
-            return c.check(
-                ClientCheckRequest(
-                    user=w.subjects["leaf_viewer"], relation="can_view", object="sample:s0"
-                )
-            ).allowed
-
-    lat, _ = timed(fresh_check, args.check_iters)
-    results["check_new_client_per_call"] = stats(lat)
     return results
 
 
@@ -375,14 +347,17 @@ def main() -> None:
     ap.add_argument("--fga-url", default="http://localhost:8080")
     ap.add_argument("--store-id")
     ap.add_argument(
-        "--label", default="defaults", help="name for this server configuration in the output"
+        "--label", default="v2-flags", help="name for this configuration in the output file"
+    )
+    ap.add_argument("--model", type=Path, default=MODEL_JSON, help="compiled model to write")
+    ap.add_argument(
+        "--no-flags", action="store_true", help="write no archive flags (for older models)"
     )
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--concurrency", type=int, default=16)
     ap.add_argument("--check-iters", type=int, default=200)
     ap.add_argument("--batch-iters", type=int, default=20)
     ap.add_argument("--list-iters", type=int, default=10)
-    ap.add_argument("--stream-iters", type=int, default=3)
     ap.add_argument("--out", default="results")
     for k in ("top", "branching", "depth", "samples", "hot_samples"):
         ap.add_argument(f"--{k.replace('_', '-')}", type=int, dest=k)
@@ -390,22 +365,20 @@ def main() -> None:
 
     prof = dict(PROFILES[args.profile])
     prof.update({k: getattr(args, k) for k in prof if getattr(args, k) is not None})
-    w = build_world(prof, args.seed)
+    w = build_world(prof, args.seed, flags=not args.no_flags)
     shape = prof | {
         "projects": len(w.projects),
         "leaves": len(w.leaves),
-        "analysis_outputs": len(w.output_project),
         "grants": len(set(w.grants)),
-        "tuples": len(w.parent)
-        + len(set(w.grants))
-        + len(w.sample_project)
-        + len(w.output_project),
+        "read_only_roots": w.read_only if w.flags_on else [],
+        "closed_roots": w.closed if w.flags_on else [],
+        "tuples": len(world_tuples(w)),
     }
     print(f"shape: {shape}", file=sys.stderr)
 
     store_id = args.store_id
     if args.cmd in ("seed", "all"):
-        store_id, _ = asyncio.run(seed(args.fga_url, w, args.concurrency))
+        store_id, _ = asyncio.run(seed(args.fga_url, w, args.model, args.concurrency))
         print(store_id)
     if args.cmd in ("run", "all"):
         if not store_id:

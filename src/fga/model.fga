@@ -2,7 +2,7 @@ model
   schema 1.1
 
 # Role-based access control (RBAC) with a nested project hierarchy.
-# You assign USERS to ROLES on a project; PERMISSIONS are derived from roles.
+# You assign USERS (or GROUPS) to ROLES on a project; PERMISSIONS are derived from roles.
 # A role granted on a project flows DOWN to its descendant projects.
 # See docs/002-authorization-model.md.
 
@@ -19,6 +19,15 @@ type platform
     # calling the control plane. Grants no access to any project by itself.
     define delegate: [user]
 
+# A team, or an outside organization such as a hospital lab. Its members
+# receive whatever roles the group holds on projects. Whether a group is a team
+# or an organization is recorded in gx-auth's database, not here.
+type group
+  relations
+    # Manage the group's membership.
+    define admin: [user]
+    define member: [user] or admin
+
 type project
   relations
     # The platform a project belongs to. The control plane supplies this edge
@@ -33,32 +42,27 @@ type project
     # it stays well under OpenFGA's resolve-node-limit (default 25).
     define parent: [project]
 
+    # --- archive flags: set by gx-auth's registry as `user:* <flag> project:P` ---
+    # Each covers the whole subtree. read_only stops creating, editing and
+    # deleting; closed stops all data access. Neither touches can_administer,
+    # so a project's admins can still reopen it.
+    define read_only: [user:*] or read_only from parent
+    define closed: [user:*] or closed from parent
+
     # --- role assignments: the only thing you manage ---
-    # Each role inherits itself from the parent project (downward inheritance).
-    define admin: [user] or admin from parent or admin from platform
-    define member: [user] or member from parent
-    define viewer: [user] or viewer from parent
+    # Each role inherits itself from the parent project (downward inheritance),
+    # and may be held by a user or by every member of a group.
+    define admin: [user, group#member] or admin from parent or admin from platform
+    define member: [user, group#member] or member from parent
+    define viewer: [user, group#member] or viewer from parent
 
     # --- permissions: derived from roles; what apps Check ---
-    define can_view: admin or member or viewer
-    define can_create: admin or member
-    define can_edit: admin or member
-    define can_delete: admin
+    define can_view: (admin or member or viewer) but not closed
+    define can_create: (admin or member) but not (read_only or closed)
+    define can_edit: (admin or member) but not (read_only or closed)
+    define can_delete: admin but not (read_only or closed)
     define can_administer: admin
 
-# Resources belong to a project and inherit its permissions. This adds no
-# management burden — you still only ever assign roles on the project.
-
-type sample
-  relations
-    define project: [project]
-    define can_view: can_view from project
-    define can_edit: can_edit from project
-    define can_delete: can_delete from project
-
-type analysis_output
-  relations
-    define project: [project]
-    define can_view: can_view from project
-    define can_edit: can_edit from project
-    define can_delete: can_delete from project
+# Services keep their own resources (samples, files, analysis results) in their
+# own databases, each row holding a project id. They list the projects a user
+# can see, then filter their own rows; no resource type is needed here.
