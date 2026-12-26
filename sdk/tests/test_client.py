@@ -1,7 +1,8 @@
 """Tests for the OpenFGA decision-engine client."""
 
 import pytest
-from gx_auth_sdk import check, delete_relationship, list_objects, write_relationship
+from gx_auth_sdk import check, list_objects
+from gx_auth_sdk.testing import delete_relationship, write_relationship
 from openfga_sdk import CheckResponse, ListObjectsResponse
 
 

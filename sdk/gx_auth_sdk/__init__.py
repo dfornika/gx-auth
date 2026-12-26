@@ -1,8 +1,10 @@
 """gx-auth-sdk — consumer SDK for the gx-auth authorization plane.
 
 Core (no framework deps):
-    check, list_objects, write_relationship, delete_relationship, Relationship
+    check, list_objects, Relationship, EngineUnavailable, ListTruncated
     grant, revoke, configure
+
+Test fixtures that write tuples directly: `gx_auth_sdk.testing`.
 
 With the `ninja` extra:
     require, CognitoJWTAuth, StubHeaderAuth
@@ -23,11 +25,11 @@ from importlib import import_module
 from importlib.util import find_spec
 
 from .client import (
+    EngineUnavailable,
+    ListTruncated,
     Relationship,
     check,
-    delete_relationship,
     list_objects,
-    write_relationship,
 )
 from .config import configure
 from .control_plane import grant, revoke
@@ -35,9 +37,9 @@ from .control_plane import grant, revoke
 __all__ = [
     "check",
     "list_objects",
-    "write_relationship",
-    "delete_relationship",
     "Relationship",
+    "EngineUnavailable",
+    "ListTruncated",
     "grant",
     "revoke",
     "configure",

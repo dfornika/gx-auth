@@ -19,9 +19,27 @@ class Config:
     control_plane_api_key: str
     # The engine's preshared key, sent as a bearer token; empty sends none.
     fga_api_token: str = ""
+    # Hot-path limits: each engine call gives up after this long, and is retried
+    # at most this many times, so an outage fails closed in seconds.
+    fga_timeout_ms: int = 2000
+    fga_max_retries: int = 1
+    # list_objects raises ListTruncated at this many results. Keep it equal to
+    # the engine's OPENFGA_LIST_OBJECTS_MAX_RESULTS, which cuts lists silently.
+    fga_list_max_results: int = 5000
 
 
 _config: Config | None = None
+
+
+def _int(explicit: int | None, var: str, default: int) -> int:
+    """An explicit value, else the env var, else the default."""
+    if explicit is not None:
+        return explicit
+    raw = os.environ.get(var, "")
+    try:
+        return int(raw) if raw else default
+    except ValueError:
+        raise RuntimeError(f"gx-auth-sdk: {var} must be an integer, got {raw!r}.") from None
 
 
 def configure(
@@ -31,6 +49,9 @@ def configure(
     control_plane_url: str | None = None,
     control_plane_api_key: str | None = None,
     fga_api_token: str | None = None,
+    fga_timeout_ms: int | None = None,
+    fga_max_retries: int | None = None,
+    fga_list_max_results: int | None = None,
 ) -> Config:
     """Set the active config, falling back to environment variables per field."""
     global _config
@@ -46,6 +67,9 @@ def configure(
         or os.environ.get("GXAUTH_URL", "http://localhost:8000"),
         control_plane_api_key=control_plane_api_key or os.environ.get("GXAUTH_API_KEY", ""),
         fga_api_token=fga_api_token or os.environ.get("FGA_API_TOKEN", ""),
+        fga_timeout_ms=_int(fga_timeout_ms, "FGA_TIMEOUT_MS", 2000),
+        fga_max_retries=_int(fga_max_retries, "FGA_MAX_RETRIES", 1),
+        fga_list_max_results=_int(fga_list_max_results, "FGA_LIST_MAX_RESULTS", 5000),
     )
     return _config
 
