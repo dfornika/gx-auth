@@ -39,6 +39,7 @@ INSTALLED_APPS += [
 INSTALLED_APPS += [
     "accounts",
     "authz",
+    "registry",
 ]
 
 MIDDLEWARE = [
@@ -133,6 +134,10 @@ FGA_API_TOKEN = env.str("FGA_API_TOKEN", default="")
 # five minutes, which would pin a worker on an admin page load if OpenFGA hangs.
 # The decision hot path is unaffected.
 FGA_INSPECTOR_TIMEOUT_MS = env.int("FGA_INSPECTOR_TIMEOUT_MS", default=5000)
+
+# Deepest level of the project tree; a top-level project is level 1. Keep it
+# well under OpenFGA's resolve-node-limit (25). See doc 002 and ADR 0005.
+REGISTRY_MAX_DEPTH = env.int("REGISTRY_MAX_DEPTH", default=5)
 
 # The `platform:<id>` object holding control-plane roles (platform admins and
 # delegates). See authz/policy.py and ADR 0004.

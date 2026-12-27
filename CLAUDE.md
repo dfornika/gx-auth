@@ -35,3 +35,4 @@ model), `docs/003` (integration & the hard tuple-sync problem), `docs/004`
 - `authz/api.py` — check / list-objects / audited grants.
 - `authz/policy.py` — who may call the control plane (ADR 0004); asks the engine, decides nothing itself.
 - `accounts/` — User (`sub`), API keys, OIDC backend.
+- `registry/` — the project registry (ADR 0005): gx-auth issues project ids and owns the tree.
