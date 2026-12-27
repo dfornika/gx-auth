@@ -32,6 +32,11 @@ from openfga_sdk.client.models import (
 # `ClientListUsersRequest` is NOT re-exported from openfga_sdk.client.models in
 # 0.10.4 (only the non-Client `ListUsersRequest` is) — import it from the submodule.
 from openfga_sdk.client.models.list_users_request import ClientListUsersRequest
+from openfga_sdk.client.models.write_conflict_opts import (
+    ClientWriteRequestOnDuplicateWrites,
+    ClientWriteRequestOnMissingDeletes,
+    ConflictOptions,
+)
 from openfga_sdk.configuration import RetryParams
 from openfga_sdk.credentials import CredentialConfiguration, Credentials
 from openfga_sdk.sync import OpenFgaClient
@@ -174,21 +179,37 @@ def list_objects(user: str, relation: str, type_: str, *, context: dict | None =
     return list(resp.objects)
 
 
+#: Grants and revokes are idempotent: writing a tuple that already exists, or
+#: deleting one that is already gone, succeeds and changes nothing. A caller
+#: that retries, or a consuming service that re-applies the roles it records,
+#: would otherwise get an engine error for asking for what is already true.
+_IDEMPOTENT = {
+    "conflict": ConflictOptions(
+        on_duplicate_writes=ClientWriteRequestOnDuplicateWrites.IGNORE,
+        on_missing_deletes=ClientWriteRequestOnMissingDeletes.IGNORE,
+    )
+}
+
+
 def write_tuple(rel: Relationship) -> None:
+    """Write one tuple; a tuple that already exists is left as it is."""
     with _client() as fga:
         fga.write(
             ClientWriteRequest(
                 writes=[ClientTuple(user=rel.user, relation=rel.relation, object=rel.object)]
-            )
+            ),
+            options=_IDEMPOTENT,
         )
 
 
 def delete_tuple(rel: Relationship) -> None:
+    """Delete one tuple; a tuple that is already gone is not an error."""
     with _client() as fga:
         fga.write(
             ClientWriteRequest(
                 deletes=[ClientTuple(user=rel.user, relation=rel.relation, object=rel.object)]
-            )
+            ),
+            options=_IDEMPOTENT,
         )
 
 
