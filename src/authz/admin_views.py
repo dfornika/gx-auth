@@ -6,8 +6,9 @@ Django's database. They consume no django-unfold Python API — the templates
 extend `admin/base_site.html`, which resolves to unfold's copy because "unfold"
 precedes "django.contrib.admin" in INSTALLED_APPS.
 
-Strictly read-only. Grants must keep going through `POST /api/authz/grants` so
-the GrantAudit trail stays honest.
+Strictly read-only. The pages that change projects and roles live in
+`registry.admin_views` and go through the same audited services as the API, so
+the GrantAudit and RegistryAudit trails stay honest.
 """
 
 from django.contrib import admin

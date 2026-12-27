@@ -1,0 +1,130 @@
+{% extends "admin/fga/base.html" %}
+{% comment %}
+One project: its place in the tree, its role holders, and forms to grant and
+revoke roles and change its state. Every form posts to ProjectManageView,
+which calls the same audited services as the API.
+{% endcomment %}
+
+{% block fga_content %}
+  <div class="panel">
+    <h2>
+      {% for a in ancestors %}<a href="{% url 'fga_inspector:project' a.pk %}">{{ a.label }}</a> › {% endfor %}{{ project.alias }}
+    </h2>
+    <table>
+      <tbody>
+        <tr><th>Name</th><td>{{ project.name }}</td></tr>
+        <tr><th>Id</th><td class="mono">{{ project.pk }}</td></tr>
+        <tr><th>Root</th><td class="mono">{{ project.root.name }}</td></tr>
+        <tr>
+          <th>State</th>
+          <td>
+            {{ project.get_state_display }}
+            {% if effective_state != project.state %}
+              <span class="tag">{{ effective_state }} (inherited from an ancestor)</span>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th>Sub-projects</th>
+          <td>
+            {% for c in children %}<a href="{% url 'fga_inspector:project' c.pk %}">{{ c.label }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">none</span>{% endfor %}
+            <a class="tag" href="{% url 'fga_inspector:project_new' %}?parent={{ project.pk|urlencode }}">+ sub-project</a>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>Roles on this project</h2>
+    {% if holders_error %}
+      <div class="note err">Could not read the store: {{ holders_error }}</div>
+    {% elif holders %}
+      {% if holders_capped %}
+        <div class="note warn">Showing the first {{ holders|length }} role tuples only.</div>
+      {% endif %}
+      <table>
+        <thead><tr><th>Role</th><th>Holder</th><th></th></tr></thead>
+        <tbody>
+          {% for t in holders %}
+            <tr>
+              <td>{{ t.relation }}</td>
+              <td class="mono">{{ t.user }}</td>
+              <td>
+                <form method="post" class="inline"
+                      onsubmit="return confirm('Revoke {{ t.relation }} for {{ t.user|escapejs }} on {{ project.alias|escapejs }}?')">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="revoke">
+                  <input type="hidden" name="subject" value="{{ t.user }}">
+                  <input type="hidden" name="role" value="{{ t.relation }}">
+                  <button type="submit" class="act danger">Revoke</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No roles are granted on this project itself.</p>
+    {% endif %}
+    <p class="muted" style="margin:.5rem 0 1rem">
+      Only roles stored on this project are listed. Roles on its ancestors apply here too:
+      <a href="{% url 'fga_inspector:expand' %}?object={{ project.fga_object|urlencode }}&relation=can_view">who can view it?</a>
+    </p>
+
+    <form method="post" class="manage">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="grant">
+      {{ grant_form.non_field_errors }}
+      {% include "admin/registry/manage/_field.html" with field=grant_form.subject %}
+      {% include "admin/registry/manage/_field.html" with field=grant_form.role %}
+      {% include "admin/registry/manage/_field.html" with field=grant_form.reason %}
+      <div><button type="submit" class="act">Grant role</button></div>
+    </form>
+    <datalist id="gx-known-users">
+      {% for username, sub in known_users %}<option value="user:{{ sub }}">{{ username }}</option>{% endfor %}
+    </datalist>
+  </div>
+
+  <div class="panel">
+    <h2>State</h2>
+    <form method="post" class="manage">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="state">
+      {{ state_form.non_field_errors }}
+      <div>
+        {{ state_form.state }}
+        {{ state_form.state.errors }}
+      </div>
+      {% include "admin/registry/manage/_field.html" with field=state_form.reason %}
+      <div><button type="submit" class="act">Set state</button></div>
+    </form>
+    <p class="muted" style="margin-top:.75rem">
+      The state covers this project and every project beneath it.
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>Recent changes</h2>
+    <table>
+      <thead><tr><th>When</th><th>What</th><th>By</th><th>Reason</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for c in changes %}
+          <tr>
+            <td>{{ c.at|date:"Y-m-d H:i" }}</td>
+            <td class="mono">{{ c.what }}</td>
+            <td>{{ c.by|default:"—" }}{% if c.on_behalf_of %} <span class="muted">for {{ c.on_behalf_of }}</span>{% endif %}</td>
+            <td>{{ c.reason }}</td>
+            <td>{{ c.status }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="muted">No changes recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted" style="margin-top:.5rem">
+      The last {{ changes|length }} changes, newest first. Full trails: <a href="{% url 'admin:registry_registryaudit_changelist' %}?q={{ project.pk|urlencode }}">registry audit</a>,
+      <a href="{% url 'admin:authz_grantaudit_changelist' %}?q={{ project.fga_object|urlencode }}">grant audit</a>.
+    </p>
+  </div>
+{% endblock %}

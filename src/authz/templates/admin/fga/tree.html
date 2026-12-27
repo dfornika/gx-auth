@@ -10,12 +10,14 @@
       <p class="muted" style="margin-top:.75rem">
         {{ tree.project_count }} project{{ tree.project_count|pluralize }} in the registry, which
         is the source of truth for this tree. A role granted on a project flows down to every
-        project beneath it, and so does a read-only or closed flag.
+        project beneath it, and so does a read-only or closed flag. Open a project to manage its
+        roles and state.
       </p>
     {% else %}
       <p class="muted">
-        The registry has no projects yet. Create them through <code>/api/registry/projects</code>,
-        or run <code>just manage seed_dev_projects</code> for a development tree.
+        The registry has no projects yet. <a href="{% url 'fga_inspector:project_new' %}">Create one here</a>,
+        through <code>/api/registry/projects</code>, or run <code>just manage seed_dev_projects</code>
+        for a development tree.
       </p>
     {% endif %}
   </div>

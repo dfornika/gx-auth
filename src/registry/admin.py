@@ -1,10 +1,14 @@
-"""Read-only admin pages for the registry.
+"""Read-only admin pages for the registry's tables.
 
 Changes go through the registry's services (audited, then written to the
-engine), never through the admin, so nothing here adds or edits rows.
+engine), never through ModelAdmin forms, so nothing here adds or edits rows.
+The management pages in `registry.admin_views` call those services; the
+project list links to them.
 """
 
 from django.contrib import admin
+from django.urls import reverse
+from django.utils.html import format_html
 from unfold.admin import ModelAdmin
 
 from .models import AliasRoot, Project, ProjectAlias, RegistryAudit
@@ -29,9 +33,14 @@ class AliasRootAdmin(_ReadOnly):
 
 @admin.register(Project)
 class ProjectAdmin(_ReadOnly):
-    list_display = ("alias", "name", "state", "kind", "parent", "id", "created_at")
+    list_display = ("alias", "name", "state", "kind", "parent", "id", "created_at", "manage")
     list_filter = ("state", "kind", "root")
     search_fields = ("alias", "name", "id")
+
+    @admin.display(description="")
+    def manage(self, obj):
+        url = reverse("fga_inspector:project", args=[obj.pk])
+        return format_html('<a href="{}">Manage roles and state</a>', url)
 
 
 @admin.register(ProjectAlias)

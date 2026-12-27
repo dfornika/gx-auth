@@ -1,0 +1,41 @@
+{% extends "admin/fga/base.html" %}
+{% comment %}
+Create a project (top-level under an alias root, or a sub-project), and
+register an alias root. Both go through registry.services, audited.
+{% endcomment %}
+
+{% block fga_content %}
+  <div class="panel">
+    <h2>New project</h2>
+    <form method="post" class="manage">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="project">
+      {{ form.non_field_errors }}
+      {% include "admin/registry/manage/_field.html" with field=form.under %}
+      {% include "admin/registry/manage/_field.html" with field=form.label %}
+      {% include "admin/registry/manage/_field.html" with field=form.name %}
+      {% include "admin/registry/manage/_field.html" with field=form.reason %}
+      <div><button type="submit" class="act">Create project</button></div>
+    </form>
+    <p class="muted" style="margin-top:.75rem">
+      The alias is the parent's alias (or the root) plus the label. gx-auth issues the project's
+      id; services store that id. A sub-project inherits its parent's roles and flags.
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>New alias root</h2>
+    <form method="post" class="manage">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="root">
+      {{ root_form.non_field_errors }}
+      {% include "admin/registry/manage/_field.html" with field=root_form.name %}
+      {% include "admin/registry/manage/_field.html" with field=root_form.description %}
+      <div><button type="submit" class="act">Register root</button></div>
+    </form>
+    <p class="muted" style="margin-top:.75rem">
+      Only needed before the first top-level project under a new prefix. No root may be a
+      prefix of another.
+    </p>
+  </div>
+{% endblock %}
