@@ -32,10 +32,10 @@ replaces the July 2026 working notes, which are in git history.
 
 ## Open, roughly by priority
 
-1. **Who owns "project"?** One id space is shared by every service. Decide
-   whether a project spans services (and who issues its id), or whether ids
-   need namespacing so separate projects cannot collide. This blocks a second
-   consumer.
+1. **Who owns "project"?** Decided in ADR 0005: gx-auth's project registry
+   issues every project id, and services store it. The registry's tables and
+   alias rules are in place (`registry/`); its API, which services will use to
+   create and archive projects, comes next.
 2. **Engine key handling.** OpenFGA now requires a preshared key
    (`FGA_API_TOKEN`), so network reach alone no longer lets anyone write
    tuples. Anyone holding the key still can, so give it only to gx-auth and
