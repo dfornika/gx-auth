@@ -232,8 +232,8 @@ def _no_model_raw_body():
         (UnauthorizedException(status=401, reason="missing bearer token"), "FGA_API_TOKEN"),
         (ForbiddenException(status=403, reason="forbidden"), "FGA_API_TOKEN"),
         (NotFoundException(status=404, reason="store not found"), "FGA_STORE_ID"),
-        (_no_model(), "no authorization model"),
-        (_no_model_raw_body(), "no authorization model"),
+        (_no_model(), "check FGA_STORE_ID"),
+        (_no_model_raw_body(), "check FGA_STORE_ID"),
     ],
 )
 def test_misconfiguration_fails_closed_and_says_what_to_fix(monkeypatch, sdk_config, exc, hint):

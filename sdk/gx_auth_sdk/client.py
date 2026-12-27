@@ -175,7 +175,7 @@ def _misconfiguration(exc: Exception) -> str | None:
     if isinstance(exc, NotFoundException):
         return "the engine has no such store: check FGA_STORE_ID"
     if isinstance(exc, ApiException) and _error_code(exc) in _MISCONFIGURED_CODES:
-        return "the store has no authorization model: check FGA_STORE_ID, then run fga_bootstrap"
+        return "no such store, or it has no authorization model: check FGA_STORE_ID"
     return None
 
 
