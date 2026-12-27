@@ -192,6 +192,28 @@ def delete_tuple(rel: Relationship) -> None:
         )
 
 
+def write_tuples(
+    writes: list[Relationship] | None = None, deletes: list[Relationship] | None = None
+) -> None:
+    """Write and delete tuples in one request, which the engine applies all or nothing."""
+    writes, deletes = list(writes or []), list(deletes or [])
+    if not writes and not deletes:
+        return
+    with _client() as fga:
+        fga.write(
+            ClientWriteRequest(
+                writes=[
+                    ClientTuple(user=r.user, relation=r.relation, object=r.object) for r in writes
+                ]
+                or None,
+                deletes=[
+                    ClientTuple(user=r.user, relation=r.relation, object=r.object) for r in deletes
+                ]
+                or None,
+            )
+        )
+
+
 # --- Read-only inspection ---------------------------------------------------
 #
 # Everything below is used by the admin inspector (authz/services/inspector.py).

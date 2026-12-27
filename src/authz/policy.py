@@ -31,9 +31,9 @@ from .services import fga
 logger = logging.getLogger(__name__)
 
 #: object type -> the relations the grants API may write on it. Role
-#: relations only. Structural edges (`project#parent`, `sample#project`,
+#: relations only. Structural edges (`project#parent`, the archive flags,
 #: `project#platform`) change what a grant *means* across a whole subtree and
-#: belong to resource sync, not to role management. Platform roles are written
+#: are written only by the project registry (`registry.services`). Platform roles are written
 #: by the `grant_platform_role` management command, not over HTTP.
 GRANTABLE_RELATIONS: dict[str, frozenset[str]] = {
     "project": frozenset({"admin", "member", "viewer"}),
@@ -64,6 +64,11 @@ class Actor:
 
     subject: str
     delegate: str | None = None
+
+
+def caller_subject(caller) -> str:
+    """The calling principal's subject; raises `Forbidden` if it has none."""
+    return _caller_subject(caller)
 
 
 def _caller_subject(caller) -> str:
@@ -101,8 +106,22 @@ def resolve_actor(caller, on_behalf_of: str | None) -> Actor:
     return Actor(subject=on_behalf_of, delegate=caller_subject)
 
 
+def is_platform_admin(actor: Actor) -> bool:
+    """Whether `actor` is an operator of the platform (may create top-level projects)."""
+    return fga.check(actor.subject, "admin", platform_object(), higher_consistency=True)
+
+
+def can_view(actor: Actor, obj: str) -> bool:
+    return fga.check(actor.subject, "can_view", obj, higher_consistency=True)
+
+
 def can_manage_grants(actor: Actor, obj: str) -> bool:
-    """May `actor` grant or revoke roles on `obj`?
+    """May `actor` grant or revoke roles on `obj`? Same as `can_administer`."""
+    return can_administer(actor, obj)
+
+
+def can_administer(actor: Actor, obj: str) -> bool:
+    """May `actor` administer `obj`: manage its roles, sub-projects, name and state?
 
     Asks the engine for `can_administer`, with the object's platform edge
     supplied as a contextual tuple. Platform admins can therefore manage grants
@@ -134,3 +153,8 @@ def ensure_can_query(caller, subject: str) -> None:
             f"{caller_subject} may only query its own permissions: "
             f"it is not a delegate on {platform_object()}."
         )
+
+
+def administered_projects(actor: Actor) -> list[str]:
+    """`project:<id>` objects the actor holds `can_administer` on, from the engine."""
+    return fga.list_objects(actor.subject, "can_administer", "project")
