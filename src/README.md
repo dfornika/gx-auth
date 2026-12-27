@@ -43,6 +43,7 @@ authz/
   services/grants.py     audited grant/revoke: audit row first, then the engine
   services/inspector.py  read-only store inspector behind /admin/fga/
 registry/                the project registry (ADR 0005): ids, aliases, tree rules, audit rows
+  admin_views.py         admin pages to create projects, grant/revoke roles, set state
 fga/                     model.fga, its compiled model.json, model tests, demo tuples
 compose.yml              db, openfga, openfga-db, web, utility
 ```

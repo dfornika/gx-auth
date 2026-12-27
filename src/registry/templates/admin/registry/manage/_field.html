@@ -1,0 +1,7 @@
+{% comment %}One form field with its label, errors and help. Expects `field`.{% endcomment %}
+<div>
+  <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {{ field }}
+  {{ field.errors }}
+  {% if field.help_text %}<span class="help">{{ field.help_text }}</span>{% endif %}
+</div>
