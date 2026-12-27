@@ -4,7 +4,8 @@
   callers that prefer a domain API. Hot-path callers may also hit OpenFGA
   directly (see docs/001).
 - `grants`: the audited write path — domain grant/revoke that translates into
-  tuple writes and records a GrantAudit row (see docs/003).
+  tuple writes and records a GrantAudit row (see docs/003). A grant needs a
+  project the registry knows (ADR 0005).
 
 Every endpoint is authorized against gx-auth's own model (`policy`, ADR 0004):
 a caller queries only its own permissions unless it is a platform delegate,
@@ -14,6 +15,8 @@ and manages grants on a project only if the actor holds `can_administer` there.
 from ninja import Router, Schema
 from ninja.errors import HttpError
 from pydantic import field_validator, model_validator
+
+from registry.models import Project
 
 from . import policy
 from .models import GrantAudit
@@ -168,10 +171,29 @@ def _authorize_grant(request, payload: GrantIn) -> policy.Actor:
     return actor
 
 
+def _ensure_registered(obj: str) -> None:
+    """A grant needs a project the registry knows (ADR 0005): gx-auth issues
+    project ids, so an id it never issued is a mistake, not a new project.
+
+    Checked after authorization, so a caller who may not manage the project
+    learns nothing about whether it exists. Revokes skip this, so a stray
+    tuple on an unknown id can still be removed.
+    """
+    obj_type, _, obj_id = obj.partition(":")
+    if obj_type == "project" and not Project.objects.filter(pk=obj_id).exists():
+        raise HttpError(
+            404,
+            f"No project {obj_id!r} in the registry. Grants take the project's id "
+            "(not its alias); create projects through /api/registry/projects.",
+        )
+
+
 def _apply(request, payload: GrantIn, action: GrantAudit.Action) -> None:
     """Authorize, then make the audited change (see `services.grants` for the
     audit-before-write ordering)."""
     actor = _authorize_grant(request, payload)
+    if action == GrantAudit.Action.GRANT:
+        _ensure_registered(payload.object)
     grants.apply(
         action,
         fga.Relationship(user=payload.subject, relation=payload.relation, object=payload.object),

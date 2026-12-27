@@ -13,11 +13,19 @@ import pytest
 from accounts.models import APIKey
 from authz.models import GrantAudit
 from authz.services import fga
+from registry.models import AliasRoot, Project
 
 ALICE = "user:cognito-sub-alice"  # the `user` fixture's subject
 SERVICE = "user:svc-sds-client"
 PLATFORM = "platform:gx"
 PLATFORM_EDGE = ((PLATFORM, "platform", "project:1"),)
+
+
+@pytest.fixture(autouse=True)
+def registered_project(db):
+    """`project:1`, as the registry would have issued it (grants need one)."""
+    root = AliasRoot.objects.create(name="org.example")
+    return Project.objects.create(id="1", alias="org.example.one", root=root, name="One")
 
 
 @pytest.fixture
@@ -333,3 +341,46 @@ def test_relationship_is_hashable_value_object():
     a = fga.Relationship(user="user:x", relation="viewer", object="project:9")
     b = fga.Relationship(user="user:x", relation="viewer", object="project:9")
     assert a == b
+
+
+# --- grants: only on projects the registry knows ----------------------------
+
+
+@pytest.mark.django_db
+def test_grant_on_an_unregistered_project_is_refused(api, fake_fga):
+    fake_fga.allowed.add((ALICE, "can_administer", "project:404"))
+
+    resp = api("post", "grants", _grant(object="project:404"))
+
+    assert resp.status_code == 404
+    assert "not its alias" in resp.json()["detail"]
+    assert fake_fga.writes == []
+    assert not GrantAudit.objects.exists()
+
+
+@pytest.mark.django_db
+def test_unregistered_project_is_checked_only_after_authorization(api, fake_fga):
+    """A caller who may not manage the project learns nothing about it."""
+    resp = api("post", "grants", _grant(object="project:404"))
+
+    assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+def test_a_stray_grant_on_an_unregistered_project_can_still_be_revoked(api, fake_fga):
+    fake_fga.allowed.add((ALICE, "can_administer", "project:old-free-text-id"))
+
+    resp = api("delete", "grants", _grant(object="project:old-free-text-id"))
+
+    assert resp.status_code == 204
+    assert fake_fga.deletes == [("user:bob", "member", "project:old-free-text-id")]
+
+
+@pytest.mark.django_db
+def test_grant_on_a_closed_project_is_still_allowed(api, fake_fga, registered_project):
+    """Closed projects keep their grants, and admins may still manage them."""
+    registered_project.state = Project.State.CLOSED
+    registered_project.save()
+    fake_fga.allowed.add((ALICE, "can_administer", "project:1"))
+
+    assert api("post", "grants", _grant()).status_code == 201

@@ -59,6 +59,16 @@ the tuples later.
 | `POST /projects/{ref}/move` `{parent}` | `can_administer` on it and on the new parent; platform admins to move it to the top level |
 | `POST /projects/{ref}/state` `{state}` | `can_administer` on it |
 
+The grants API (`/api/authz/grants`) refuses a grant on a project id the
+registry never issued, after checking the caller may manage it, so an
+unauthorized caller learns nothing about which ids exist. Revokes are not
+checked, so a stray tuple on an unknown id can still be removed.
+
+For development and pilots, `just manage seed_dev_projects [--admin <sub>]`
+creates a `dev.gx` root with a One Health project and its Avian influenza and
+Salmonella sub-projects, through the same audited paths. Running it again
+changes nothing.
+
 `{ref}` is a project id, its alias, or an alias it had before. Writes take an
 optional `reason` and, for platform delegates, `on_behalf_of`, as the grants
 API does. Rule failures answer 422 with the reason; a project the caller may

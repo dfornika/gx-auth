@@ -55,7 +55,11 @@ just manage grant_platform_role delegate <sub>   # a service allowed to act for 
 just manage provision_user <username> --sub <sub>
 just manage create_api_key <username> --sub <sub>
 just manage reconcile_grant_audit [--dry-run]    # settle audit rows left pending
+just manage seed_dev_projects [--admin <sub>]    # a dev project tree in the registry (idempotent)
 ```
+
+Grants need a project the registry knows: create projects through
+`/api/registry/projects` (doc 005) and grant on their ids.
 
 ## Tests
 
