@@ -150,6 +150,17 @@ except authz.EngineUnavailable:
     raise ServiceUnavailable("authorization is unavailable; try again shortly")
 ```
 
+Two things keep an outage cheap. Once the engine has failed to answer, calls
+fail at once for `FGA_DOWN_COOLDOWN_MS` (3 s by default; 0 turns it off), so an
+outage costs one slow call rather than one per request. And a host name that
+does not resolve, as when the engine's container is stopped, is not retried:
+the lookup alone can take seconds, and no timeout covers it.
+
+When the engine refuses because of this client's settings (a missing or wrong
+`FGA_API_TOKEN`, an unknown `FGA_STORE_ID`, a store with no model), the SDK
+raises `EngineMisconfigured`. It is a kind of `EngineUnavailable`, so the code
+above fails closed unchanged, and its message names the setting to check.
+
 `list_objects` raises `ListTruncated` when a result reaches
 `FGA_LIST_MAX_RESULTS`, because the engine cuts long lists without an error.
 List projects rather than samples, and filter your own rows by project id.

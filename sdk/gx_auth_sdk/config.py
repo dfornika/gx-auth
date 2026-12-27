@@ -26,6 +26,9 @@ class Config:
     # list_objects raises ListTruncated at this many results. Keep it equal to
     # the engine's OPENFGA_LIST_OBJECTS_MAX_RESULTS, which cuts lists silently.
     fga_list_max_results: int = 5000
+    # After the engine fails to answer, further calls fail at once for this
+    # long instead of each waiting out the timeout again; 0 turns it off.
+    fga_down_cooldown_ms: int = 3000
 
 
 _config: Config | None = None
@@ -52,6 +55,7 @@ def configure(
     fga_timeout_ms: int | None = None,
     fga_max_retries: int | None = None,
     fga_list_max_results: int | None = None,
+    fga_down_cooldown_ms: int | None = None,
 ) -> Config:
     """Set the active config, falling back to environment variables per field."""
     global _config
@@ -70,6 +74,7 @@ def configure(
         fga_timeout_ms=_int(fga_timeout_ms, "FGA_TIMEOUT_MS", 2000),
         fga_max_retries=_int(fga_max_retries, "FGA_MAX_RETRIES", 1),
         fga_list_max_results=_int(fga_list_max_results, "FGA_LIST_MAX_RESULTS", 5000),
+        fga_down_cooldown_ms=_int(fga_down_cooldown_ms, "FGA_DOWN_COOLDOWN_MS", 3000),
     )
     return _config
 

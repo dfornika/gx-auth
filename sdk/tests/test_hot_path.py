@@ -4,18 +4,22 @@ import dataclasses
 import socket
 import threading
 import time
+from types import SimpleNamespace
 
 import gx_auth_sdk
 import gx_auth_sdk.config as config_mod
 import pytest
 import urllib3
-from gx_auth_sdk import EngineUnavailable, ListTruncated, check, list_objects
+from gx_auth_sdk import EngineMisconfigured, EngineUnavailable, ListTruncated, check, list_objects
 from gx_auth_sdk import client as engine
 from openfga_sdk import ListObjectsResponse
 from openfga_sdk.exceptions import (
     ApiException,
+    ForbiddenException,
+    NotFoundException,
     RateLimitExceededError,
     ServiceException,
+    UnauthorizedException,
     ValidationException,
 )
 
@@ -52,14 +56,14 @@ class TestLimits:
         cfg = engine._configuration()
         assert cfg.timeout_millisec == 2000
         assert cfg.retry_params.max_retry == 1
-        assert cfg.retries == 1  # urllib3 connection retries, not its default 3
+        assert cfg.retries.total == 1  # urllib3 connection retries, not its default 3
 
     def test_configurable(self, monkeypatch, sdk_config):
         _use(monkeypatch, dataclasses.replace(sdk_config, fga_timeout_ms=750, fga_max_retries=0))
         cfg = engine._configuration()
         assert cfg.timeout_millisec == 750
         assert cfg.retry_params.max_retry == 0
-        assert cfg.retries == 0
+        assert cfg.retries.total == 0
 
     def test_env_vars(self, monkeypatch):
         monkeypatch.setattr(config_mod, "_config", None)
@@ -100,6 +104,7 @@ class _Raising:
     ],
 )
 def test_engine_failures_raise_engine_unavailable(monkeypatch, sdk_config, exc):
+    _use(monkeypatch, dataclasses.replace(sdk_config, fga_down_cooldown_ms=0))
     monkeypatch.setattr(engine, "_client", lambda: _Raising(exc))
     with pytest.raises(EngineUnavailable):
         check("user:a", "can_view", "project:1")
@@ -202,3 +207,128 @@ def test_write_helpers_are_not_public():
     from gx_auth_sdk.testing import delete_relationship, write_relationship
 
     assert callable(write_relationship) and callable(delete_relationship)
+
+
+# --- misconfiguration fails closed, saying what to fix -----------------------
+
+
+def _no_model():
+    exc = ValidationException(status=400, reason="Bad Request")
+    exc.parsed_exception = SimpleNamespace(code="latest_authorization_model_not_found")
+    return exc
+
+
+def _no_model_raw_body():
+    exc = ValidationException(status=400, reason="Bad Request")
+    exc.body = (
+        b'{"code":"latest_authorization_model_not_found","message":"No authorization models found"}'
+    )
+    return exc
+
+
+@pytest.mark.parametrize(
+    ("exc", "hint"),
+    [
+        (UnauthorizedException(status=401, reason="missing bearer token"), "FGA_API_TOKEN"),
+        (ForbiddenException(status=403, reason="forbidden"), "FGA_API_TOKEN"),
+        (NotFoundException(status=404, reason="store not found"), "FGA_STORE_ID"),
+        (_no_model(), "check FGA_STORE_ID"),
+        (_no_model_raw_body(), "check FGA_STORE_ID"),
+    ],
+)
+def test_misconfiguration_fails_closed_and_says_what_to_fix(monkeypatch, sdk_config, exc, hint):
+    _use(monkeypatch, dataclasses.replace(sdk_config, fga_down_cooldown_ms=0))
+    monkeypatch.setattr(engine, "_client", lambda: _Raising(exc))
+    with pytest.raises(EngineMisconfigured, match=hint) as info:
+        check("user:a", "can_view", "project:1")
+    assert isinstance(info.value, EngineUnavailable)  # callers that fail closed need no change
+    with pytest.raises(EngineMisconfigured):
+        list_objects("user:a", "can_view", "project")
+
+
+# --- an outage costs one slow call, not one per call --------------------------
+
+
+class _Counting:
+    def __init__(self, exc=None):
+        self.exc = exc
+        self.calls = 0
+
+    def check(self, body):
+        self.calls += 1
+        if self.exc:
+            raise self.exc
+        return SimpleNamespace(allowed=True)
+
+
+def test_after_a_failure_calls_fail_at_once_for_the_cooldown(monkeypatch, sdk_config):
+    _use(monkeypatch, dataclasses.replace(sdk_config, fga_down_cooldown_ms=60_000))
+    fake = _Counting(ConnectionRefusedError())
+    monkeypatch.setattr(engine, "_client", lambda: fake)
+
+    for _ in range(3):
+        with pytest.raises(EngineUnavailable):
+            check("user:a", "can_view", "project:1")
+
+    assert fake.calls == 1, "only the first call should reach the engine"
+
+
+def test_the_engine_is_tried_again_after_the_cooldown(monkeypatch, sdk_config):
+    _use(monkeypatch, dataclasses.replace(sdk_config, fga_down_cooldown_ms=60_000))
+    fake = _Counting(ConnectionRefusedError())
+    monkeypatch.setattr(engine, "_client", lambda: fake)
+    with pytest.raises(EngineUnavailable):
+        check("user:a", "can_view", "project:1")
+
+    fake.exc = None
+    monkeypatch.setattr(engine, "_down_until", 0.0)  # the cooldown has passed
+    assert check("user:a", "can_view", "project:1") is True
+    assert check("user:a", "can_view", "project:1") is True
+    assert fake.calls == 3
+
+
+def test_a_zero_cooldown_asks_the_engine_every_time(monkeypatch, sdk_config):
+    _use(monkeypatch, dataclasses.replace(sdk_config, fga_down_cooldown_ms=0))
+    fake = _Counting(ConnectionRefusedError())
+    monkeypatch.setattr(engine, "_client", lambda: fake)
+    for _ in range(3):
+        with pytest.raises(EngineUnavailable):
+            check("user:a", "can_view", "project:1")
+    assert fake.calls == 3
+
+
+def test_a_bad_request_does_not_mark_the_engine_down(monkeypatch, sdk_config):
+    _use(monkeypatch, dataclasses.replace(sdk_config, fga_down_cooldown_ms=60_000))
+    fake = _Counting(ValidationException(status=400, reason="bad relation"))
+    monkeypatch.setattr(engine, "_client", lambda: fake)
+    for _ in range(2):
+        with pytest.raises(ValidationException):
+            check("user:a", "can_view", "project:1")
+    assert fake.calls == 2
+
+
+def test_the_cooldown_is_configurable(monkeypatch):
+    monkeypatch.setenv("FGA_STORE_ID", "s")
+    monkeypatch.setenv("FGA_DOWN_COOLDOWN_MS", "500")
+    assert gx_auth_sdk.configure().fga_down_cooldown_ms == 500
+    monkeypatch.delenv("FGA_DOWN_COOLDOWN_MS")
+    assert gx_auth_sdk.configure().fga_down_cooldown_ms == 3000
+
+
+# --- a failed name lookup is not retried -------------------------------------
+
+
+def test_a_failed_name_lookup_is_final():
+    retry = engine._Retry(total=3, redirect=0)
+    error = urllib3.exceptions.NameResolutionError(
+        "openfga", None, socket.gaierror("Name or service not known")
+    )
+    with pytest.raises(urllib3.exceptions.MaxRetryError):
+        retry.increment(method="POST", url="/stores/x/check", error=error)
+
+
+def test_other_connection_errors_are_still_retried():
+    retry = engine._Retry(total=1, redirect=0)
+    error = urllib3.exceptions.NewConnectionError(None, "refused")
+    retried = retry.increment(method="POST", url="/stores/x/check", error=error)
+    assert retried.total == 0
