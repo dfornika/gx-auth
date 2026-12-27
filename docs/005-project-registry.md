@@ -37,6 +37,25 @@ The registry is the source of truth. When step 2 fails, the change stays
 recorded, the API answers 503 naming the audit row, and reconciliation writes
 the tuples later.
 
+## Reconciliation
+
+`just manage reconcile_registry` does two things:
+
+1. Settles audit rows left `pending` for over five minutes (`--min-age`): a
+   row whose writes are all in the store and whose deletes are all gone becomes
+   `applied`, otherwise `failed`. A row followed by a later change to the same
+   project is left pending and reported, as `reconcile_grant_audit` does.
+2. Compares the tuples the registry implies (parent edges and archive flags)
+   with the store's, and reports what is **missing**, what is **extra** on a
+   registered project, and structural tuples on projects the registry never
+   issued.
+
+With `--fix` it writes the missing tuples and deletes the extra ones, one
+audited `reconcile` row per project. Tuples on unknown projects are only
+reported. `--dry-run` changes nothing. The inspector's project hierarchy page
+(`/admin/fga/tree/`) shows the registry's tree with each project's state, and
+the same drift from a capped scan.
+
 | operation | tuples |
 |---|---|
 | create a top-level project | none |

@@ -1,0 +1,36 @@
+{% extends "admin/fga/base.html" %}
+
+{% block fga_content %}
+  <div class="panel">
+    <h2>Orphaned tuples</h2>
+    {% if result %}
+      {% if result.scan_capped %}
+        <div class="note warn">
+          <strong>The scan hit its cap after {{ result.scanned_count }} tuples</strong>, so this list
+          may be incomplete.
+        </div>
+      {% endif %}
+      {% if result.tuples %}
+        <table>
+          <thead><tr><th>Subject</th><th>Relation</th><th>Object</th><th>Why</th></tr></thead>
+          <tbody>
+            {% for t, why in result.tuples %}
+              <tr>
+                <td class="mono">{{ t.user }}</td>
+                <td class="mono">{{ t.relation }}</td>
+                <td class="mono">{{ t.object }}</td>
+                <td>{{ why }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="muted" style="margin-top:.75rem">
+          These tuples grant nothing under the active model. They are usually left behind by a
+          model change; delete them once you are sure nothing needs them.
+        </p>
+      {% else %}
+        <p class="muted">Every stored tuple fits the active model ({{ result.scanned_count }} read).</p>
+      {% endif %}
+    {% endif %}
+  </div>
+{% endblock %}

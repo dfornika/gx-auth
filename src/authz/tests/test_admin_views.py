@@ -7,7 +7,12 @@ django-unfold upgrades.
 import pytest
 from django.urls import reverse
 
-URLS = ["fga_inspector:tuples", "fga_inspector:expand", "fga_inspector:tree"]
+URLS = [
+    "fga_inspector:tuples",
+    "fga_inspector:expand",
+    "fga_inspector:tree",
+    "fga_inspector:orphans",
+]
 
 
 @pytest.mark.parametrize("name", URLS)
@@ -102,3 +107,23 @@ def test_grant_audit_changelist_links_to_the_inspector(client, superuser, fake_f
 
     for name in URLS:
         assert reverse(name) in body
+
+
+def test_orphans_page_lists_what_the_model_dropped(client, superuser, fake_fga):
+    fake_fga.tuples.append(("project:demo", "project", "sample:s1"))
+    client.force_login(superuser)
+
+    body = client.get(reverse("fga_inspector:orphans")).content.decode()
+
+    assert "sample:s1" in body
+    assert "is not in the model" in body
+
+
+def test_tree_page_shows_drift_from_the_store(client, superuser, fake_fga):
+    client.force_login(superuser)
+
+    body = client.get(reverse("fga_inspector:tree")).content.decode()
+
+    # the seed's demo projects were never issued by the registry
+    assert "on a project the registry never issued" in body
+    assert "project:demo-sub" in body

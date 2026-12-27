@@ -28,4 +28,9 @@ urlpatterns = [
         admin.site.admin_view(admin_views.ProjectTreeView.as_view()),
         name="tree",
     ),
+    path(
+        "orphans/",
+        admin.site.admin_view(admin_views.OrphanedTuplesView.as_view()),
+        name="orphans",
+    ),
 ]

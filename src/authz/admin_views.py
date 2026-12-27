@@ -160,3 +160,20 @@ class ProjectTreeView(InspectorView):
         except Exception as exc:
             context["error"] = inspector.describe_error(exc)
         return context
+
+
+class OrphanedTuplesView(InspectorView):
+    template_name = "admin/fga/orphans.html"
+    title = "Orphaned tuples"
+    tab = "orphans"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        status = context["status"]
+        if not status.configured or status.error:
+            return context
+        try:
+            context["result"] = inspector.orphaned_tuples()
+        except Exception as exc:
+            context["error"] = inspector.describe_error(exc)
+        return context

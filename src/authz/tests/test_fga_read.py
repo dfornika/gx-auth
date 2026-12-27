@@ -94,5 +94,12 @@ def test_read_model_splits_storable_from_computed(fake_fga):
     model = fga.read_model()
 
     project = next(t for t in model.types if t.name == "project")
-    assert set(project.storable_relations) == {"parent", "admin", "member", "viewer"}
+    assert set(project.storable_relations) == {
+        "parent",
+        "read_only",
+        "closed",
+        "admin",
+        "member",
+        "viewer",
+    }
     assert "can_view" not in project.storable_relations
