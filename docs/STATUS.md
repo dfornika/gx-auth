@@ -33,17 +33,16 @@ replaces the July 2026 working notes, which are in git history.
 ## Open, roughly by priority
 
 1. **Who owns "project"?** Decided in ADR 0005: gx-auth's project registry
-   issues every project id, and services store it. The registry's tables and
-   alias rules are in place (`registry/`); its API, which services will use to
-   create and archive projects, comes next.
+   issues every project id, and services store it. The registry and its API
+   are built (doc 005); SDS does not use them yet.
 2. **Engine key handling.** OpenFGA now requires a preshared key
    (`FGA_API_TOKEN`), so network reach alone no longer lets anyone write
    tuples. Anyone holding the key still can, so give it only to gx-auth and
    read-only consumers, and give each deployment a home for it (for example
    SSM) and a way to rotate it.
-3. **Structural tuples have no write path.** Nothing writes `parent` or
-   `project` edges when services create resources. Choose write-through,
-   outbox or events (doc 003).
+3. **Structural tuples.** Done: the registry API writes parent edges and
+   archive flags, audited like grants (doc 005). Reconciling its audit rows
+   and comparing the registry with the store is still to do (item 4).
 4. **General reconciliation.** Compare each service's resources with the
    store, and the audit log with live tuples. Only role grants are audited, so
    structural tuples need a separate "not audited by design" category, or

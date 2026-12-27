@@ -47,7 +47,7 @@ Three kinds of tuple, with different owners:
 | tuple | example | owner | written by |
 |---|---|---|---|
 | **Role grants** | `user:U admin project:P` | gx-auth | the grants API, audited |
-| **Structure** | `project:P parent project:C`, `project:P project sample:S` | the service that owns the resource | the service, directly (today) |
+| **Structure** | `project:P parent project:C`, `user:* closed project:P` | gx-auth's project registry | the registry API, audited (doc 005) |
 | **Platform roles** | `user:U delegate platform:gx` | gx-auth operators | `grant_platform_role` |
 
 The model itself (`model.fga`) belongs to gx-auth alone. It is versioned and
@@ -67,24 +67,14 @@ no grant reaches OpenFGA without an audit row already committed. A crash
 between steps leaves a `pending` row. `manage.py reconcile_grant_audit`
 settles those rows by reading the store.
 
-### Structural tuples (not built)
+### Structural tuples (built: the project registry)
 
-Nothing writes these yet. A service creating a project, sub-project or sample
-must write the matching edge, and that write can fail after the service's own
-commit succeeds. The options, from simplest to most robust:
-
-1. **Write-through.** Write the tuple right after the resource commit, and
-   repair failures later. Simple, but it relies on reconciliation (below).
-2. **Transactional outbox.** The service commits the resource and an outbox
-   row together, and a relay drains the outbox to OpenFGA. Delivery is
-   at least once, but with more moving parts.
-3. **Event stream.** Services publish domain events, and a consumer turns
-   them into tuples. The most decoupled, and the most infrastructure.
-
-The choice is open. Whichever it is, the fewer structural tuples a service
-needs, the smaller this problem gets. A service that checks only at project
-level, and maps its own resources to projects locally, needs just the
-project's own edges.
+Services write no tuples. Project structure (parent edges and the archive
+flags) is written only by gx-auth's project registry, in the same audited
+order as grants (doc 005), and services keep their own resources mapped to
+projects in their own databases (ADR 0005). Should a resource type ever need
+tuples of its own, ADR 0005 describes an outbox to a gx-auth endpoint rather
+than direct writes.
 
 ### Reconciliation
 

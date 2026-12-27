@@ -7,7 +7,7 @@ an OpenFGA (ReBAC) decision engine.
 
 `docs/` holds the design. `docs/001` (architecture), `docs/002` (the OpenFGA
 model), `docs/003` (integration & the hard tuple-sync problem), `docs/004`
-(identity/tokens). ADRs in `docs/decisions/`.
+(identity/tokens), `docs/005` (the project registry). ADRs in `docs/decisions/`.
 
 ## Conventions
 

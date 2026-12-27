@@ -71,3 +71,14 @@ def validate_relation(value: str, field: str = "relation") -> str:
     if any(c.isspace() for c in value):
         raise ValueError(f"{field} must not contain whitespace, got {value!r}")
     return value
+
+
+def validate_on_behalf_of(value: str | None) -> str | None:
+    """The end user a platform delegate acts for: a single `user:<sub>`, or None."""
+    if value is None:
+        return None
+    validate_subject(value, "on_behalf_of")
+    # Only a person acts; a userset ("group:x#member") or wildcard cannot.
+    if not value.startswith("user:") or "#" in value or value == "user:*":
+        raise ValueError(f"on_behalf_of must be a single user, 'user:<sub>', got {value!r}")
+    return value

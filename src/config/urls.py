@@ -8,6 +8,7 @@ from accounts.api import BearerTokenAuth
 from accounts.api import router as auth_router
 from authz.api import router as authz_router
 from config import __version__
+from registry.api import router as registry_router
 
 api = NinjaAPI(
     title="gx-auth",
@@ -18,6 +19,7 @@ api = NinjaAPI(
 
 api.add_router("/auth", auth_router)
 api.add_router("/authz", authz_router)
+api.add_router("/registry", registry_router)
 
 urlpatterns = [
     # Must precede the admin: AdminSite.get_urls() ends in a catch-all that

@@ -18,7 +18,13 @@ from pydantic import field_validator, model_validator
 from . import policy
 from .models import GrantAudit
 from .services import fga, grants
-from .validators import validate_object, validate_relation, validate_subject, validate_type_name
+from .validators import (
+    validate_object,
+    validate_on_behalf_of,
+    validate_relation,
+    validate_subject,
+    validate_type_name,
+)
 
 router = Router(tags=["authz"])
 
@@ -134,13 +140,7 @@ class GrantIn(Schema):
     @field_validator("on_behalf_of")
     @classmethod
     def _on_behalf_of_is_valid(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        validate_subject(v, "on_behalf_of")
-        # Only a person acts; a userset ("group:x#member") or wildcard cannot.
-        if not v.startswith("user:") or "#" in v or v == "user:*":
-            raise ValueError(f"on_behalf_of must be a single user, 'user:<sub>', got {v!r}")
-        return v
+        return validate_on_behalf_of(v)
 
     @model_validator(mode="after")
     def _relation_is_grantable(self):
