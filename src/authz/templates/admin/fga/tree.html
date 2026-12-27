@@ -8,17 +8,53 @@
         {% include "admin/fga/_project_node.html" with node=root %}
       {% endfor %}
       <p class="muted" style="margin-top:.75rem">
-        {{ tree.edge_count }} <code>parent</code> edge{{ tree.edge_count|pluralize }} found by
-        scanning {{ tree.scanned_count }} tuple{{ tree.scanned_count|pluralize }}.
-        {% if tree.scan_capped %}<strong>The scan hit its cap</strong> — projects may be missing.{% endif %}
-        A role granted on a project flows down to every project beneath it, so anyone
-        with a role here holds it on all descendants too.
+        {{ tree.project_count }} project{{ tree.project_count|pluralize }} in the registry, which
+        is the source of truth for this tree. A role granted on a project flows down to every
+        project beneath it, and so does a read-only or closed flag.
       </p>
     {% else %}
       <p class="muted">
-        No projects found. Load the demo fixture with <code>just fga-seed</code>, or
-        create one through a client service.
+        The registry has no projects yet. Create them through <code>/api/registry/projects</code>,
+        or run <code>just manage seed_dev_projects</code> for a development tree.
       </p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Drift from the store</h2>
+    {% if tree.drift_error %}
+      <div class="note err">Could not read the store: {{ tree.drift_error }}</div>
+    {% elif tree.drift %}
+      {% if tree.drift.scan_capped %}
+        <div class="note warn">
+          <strong>The scan hit its cap after {{ tree.drift.scanned }} tuples</strong>, so this list
+          is incomplete and missing tuples are not shown. Run
+          <code>just manage reconcile_registry</code> for a full comparison.
+        </div>
+      {% endif %}
+      {% if tree.drift.clean %}
+        <p class="muted">The store's parent edges and archive flags match the registry
+        ({{ tree.drift.scanned }} tuples read).</p>
+      {% else %}
+        <table>
+          <thead><tr><th>Kind</th><th>Tuple</th></tr></thead>
+          <tbody>
+            {% for t in tree.drift.missing %}
+              <tr><td>missing from the store</td><td class="mono">{{ t.0 }} {{ t.1 }} {{ t.2 }}</td></tr>
+            {% endfor %}
+            {% for t in tree.drift.extra %}
+              <tr><td>in the store, not in the registry</td><td class="mono">{{ t.0 }} {{ t.1 }} {{ t.2 }}</td></tr>
+            {% endfor %}
+            {% for t in tree.drift.unknown %}
+              <tr><td>on a project the registry never issued</td><td class="mono">{{ t.0 }} {{ t.1 }} {{ t.2 }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="muted" style="margin-top:.75rem">
+          <code>just manage reconcile_registry --fix</code> writes the missing tuples and deletes
+          the extra ones, audited. Tuples on unknown projects are left for you to decide.
+        </p>
+      {% endif %}
     {% endif %}
   </div>
 {% endblock %}

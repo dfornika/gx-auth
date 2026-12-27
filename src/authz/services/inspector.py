@@ -2,8 +2,9 @@
 
 `fga.py` stays 1:1 with engine calls so the engine remains swappable; everything
 that needs *several* calls — recursive expansion, scanning around the engine's
-filter limits, building the project hierarchy — lives here. This module talks to
-`fga` only, and never imports `openfga_sdk`.
+filter limits, comparing the registry's project tree with the store — lives
+here. This module talks to `fga` (and the registry) only, and never imports
+`openfga_sdk`.
 """
 
 from __future__ import annotations
@@ -11,6 +12,10 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from django.conf import settings
+
+from registry import reconcile
+from registry.models import Project
+from registry.reconcile import Drift
 
 from . import fga
 from .fga import ExpandNode, ModelSummary, StoredTuple
@@ -277,7 +282,11 @@ def effective_users(obj: str, relation: str) -> tuple[list[str], str]:
 
 @dataclass(frozen=True)
 class TreeNode:
-    id: str
+    id: str  # "project:<id>"
+    alias: str = ""
+    name: str = ""
+    state: str = ""  # the project's own flag
+    effective_state: str = ""  # counting flags inherited from ancestors
     children: tuple[TreeNode, ...] = ()
 
     @property
@@ -288,65 +297,100 @@ class TreeNode:
 @dataclass(frozen=True)
 class ProjectTree:
     roots: tuple[TreeNode, ...] = ()
-    edge_count: int = 0
+    project_count: int = 0
+    drift: Drift | None = None  # None when the store could not be read
+    drift_error: str = ""
+
+
+def project_tree(*, max_scan: int = SCAN_MAX_TUPLES) -> ProjectTree:
+    """The registry's project tree, with each project's state, and its drift
+    from the store's structural tuples (`registry.reconcile`).
+
+    The tree comes from the registry, which is the source of truth; the store
+    is read only to show where it disagrees.
+    """
+    rows = list(Project.objects.values_list("pk", "alias", "name", "state", "parent_id"))
+    by_parent: dict[str | None, list[tuple]] = {}
+    for row in rows:
+        by_parent.setdefault(row[4], []).append(row)
+
+    def effective(own: str, inherited: str) -> str:
+        for state in ("closed", "read_only"):
+            if state in (own, inherited):
+                return state
+        return "active"
+
+    def build(row: tuple, inherited: str, path: frozenset[str]) -> TreeNode:
+        pk, alias, name, state, _ = row
+        if pk in path:  # defensive: a hand-edited database could cycle
+            return TreeNode(id=f"project:{pk} (cycle)", alias=alias)
+        eff = effective(state, inherited)
+        kids = sorted(by_parent.get(pk, ()), key=lambda r: r[1])
+        return TreeNode(
+            id=f"project:{pk}",
+            alias=alias,
+            name=name,
+            state=state,
+            effective_state=eff,
+            children=tuple(build(k, eff, path | {pk}) for k in kids),
+        )
+
+    roots = tuple(
+        build(r, "active", frozenset()) for r in sorted(by_parent.get(None, ()), key=lambda r: r[1])
+    )
+    try:
+        drift, error = reconcile.compare(max_scan=max_scan), ""
+    except Exception as exc:
+        drift, error = None, describe_error(exc)
+    return ProjectTree(roots=roots, project_count=len(rows), drift=drift, drift_error=error)
+
+
+# --- Orphaned tuples --------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class OrphanResult:
+    tuples: tuple[tuple[StoredTuple, str], ...] = ()  # (tuple, why it is orphaned)
     scanned_count: int = 0
     scan_capped: bool = False
 
 
-def project_tree(*, max_scan: int = SCAN_MAX_TUPLES) -> ProjectTree:
-    """The `parent` hierarchy, plus every project that has no parent edge.
+def orphaned_tuples(*, max_scan: int = SCAN_MAX_TUPLES) -> OrphanResult:
+    """Stored tuples the active model no longer defines.
 
-    One scan of the store: the engine cannot filter by relation alone, and we
-    want the parentless projects too, which a filtered read would not reveal.
+    A tuple whose object type, relation or subject type the model has dropped
+    grants nothing any more, silently. These are what a model change left
+    behind (doc 002, "Changing the model").
     """
-    edges: list[tuple[str, str]] = []
-    projects: set[str] = set()
-    scanned = 0
-    capped = False
-    token: str | None = None
-
+    model = fga.read_model()
+    relations = {t.name: set(t.storable_relations) for t in model.types}
+    found: list[tuple[StoredTuple, str]] = []
+    scanned, capped, token = 0, False, None
     while True:
         page = fga.read_tuples(page_size=SCAN_PAGE_SIZE, continuation_token=token)
         scanned += len(page.tuples)
         for t in page.tuples:
-            if t.object_type == "project":
-                projects.add(t.object)
-            # Usersets ("group:lab-x#member") are subjects, not objects.
-            if t.user.startswith("project:") and "#" not in t.user:
-                projects.add(t.user)
-            if (
-                t.relation == "parent"
-                and t.object_type == "project"
-                and t.user.startswith("project:")
-                and "#" not in t.user
-            ):
-                edges.append((t.user, t.object))
+            why = _orphan_reason(t, relations)
+            if why:
+                found.append((t, why))
         token = page.continuation_token
         if not token or not page.tuples:
             break
         if scanned >= max_scan:
             capped = True
             break
+    return OrphanResult(tuples=tuple(found), scanned_count=scanned, scan_capped=capped)
 
-    children: dict[str, list[str]] = {}
-    has_parent: set[str] = set()
-    for parent, child in edges:
-        children.setdefault(parent, []).append(child)
-        has_parent.add(child)
-        projects.update((parent, child))
 
-    def build(node_id: str, path: frozenset[str]) -> TreeNode:
-        if node_id in path:  # defensive: a hand-written tuple could cycle
-            return TreeNode(id=f"{node_id} (cycle)")
-        return TreeNode(
-            id=node_id,
-            children=tuple(build(c, path | {node_id}) for c in sorted(children.get(node_id, ()))),
-        )
-
-    roots = tuple(build(p, frozenset()) for p in sorted(projects - has_parent))
-    return ProjectTree(
-        roots=roots,
-        edge_count=len(edges),
-        scanned_count=scanned,
-        scan_capped=capped,
-    )
+def _orphan_reason(t: StoredTuple, relations: dict[str, set[str]]) -> str:
+    if t.object_type not in relations:
+        return f"type {t.object_type!r} is not in the model"
+    if t.relation not in relations[t.object_type]:
+        return f"{t.object_type} has no stored relation {t.relation!r}"
+    user_type = t.user.partition(":")[0]
+    if user_type not in relations:
+        return f"subject type {user_type!r} is not in the model"
+    userset = t.user.partition("#")[2]
+    if userset and userset not in relations[user_type]:
+        return f"{user_type} has no relation {userset!r}"
+    return ""

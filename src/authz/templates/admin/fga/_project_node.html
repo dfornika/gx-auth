@@ -1,6 +1,11 @@
 {% comment %}One project and its descendants, included recursively. Expects `node`.{% endcomment %}
 <ul class="tree">
   <li>
+    <strong>{{ node.alias }}</strong>
+    {% if node.name %}<span class="muted">{{ node.name }}</span>{% endif %}
+    {% if node.effective_state != "active" %}
+      <span class="tag">{% if node.state == node.effective_state %}{{ node.state }}{% else %}{{ node.effective_state }} (inherited){% endif %}</span>
+    {% endif %}
     <a class="mono" href="{% url 'fga_inspector:tuples' %}?object_type=project&object_id={{ node.object_id|urlencode }}">{{ node.id }}</a>
     <a class="tag" href="{% url 'fga_inspector:expand' %}?object={{ node.id|urlencode }}&relation=can_view">who can view?</a>
     {% for child in node.children %}

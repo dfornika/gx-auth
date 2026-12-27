@@ -239,26 +239,38 @@ class FakeFgaClient:
 
 
 def build_model(model_id="01TESTMODEL0000000000000000"):
-    """A stand-in for the project/sample model, with the storable-vs-computed
+    """A stand-in for model v2 (`fga/model.fga`), with the storable-vs-computed
     split expressed the way the engine does: via directly_related_user_types."""
 
     def rel_meta(*types):
-        return RelationMetadata(
-            directly_related_user_types=[RelationReference(type=t) for t in types]
-        )
+        refs = []
+        for t in types:
+            typ, _, relation = t.partition("#")
+            refs.append(RelationReference(type=typ, relation=relation or None))
+        return RelationMetadata(directly_related_user_types=refs)
 
     from openfga_sdk import TypeDefinition, Userset
 
     any_userset = Userset(this={})
+    computed = RelationMetadata(directly_related_user_types=[])
     return AuthorizationModel(
         id=model_id,
         schema_version="1.1",
         type_definitions=[
             TypeDefinition(type="user"),
             TypeDefinition(
+                type="group",
+                relations={"admin": any_userset, "member": any_userset},
+                metadata=Metadata(
+                    relations={"admin": rel_meta("user"), "member": rel_meta("user")}
+                ),
+            ),
+            TypeDefinition(
                 type="project",
                 relations={
                     "parent": any_userset,
+                    "read_only": any_userset,
+                    "closed": any_userset,
                     "admin": any_userset,
                     "member": any_userset,
                     "viewer": any_userset,
@@ -267,20 +279,12 @@ def build_model(model_id="01TESTMODEL0000000000000000"):
                 metadata=Metadata(
                     relations={
                         "parent": rel_meta("project"),
-                        "admin": rel_meta("user"),
-                        "member": rel_meta("user"),
-                        "viewer": rel_meta("user"),
-                        "can_view": RelationMetadata(directly_related_user_types=[]),
-                    }
-                ),
-            ),
-            TypeDefinition(
-                type="sample",
-                relations={"project": any_userset, "can_view": any_userset},
-                metadata=Metadata(
-                    relations={
-                        "project": rel_meta("project"),
-                        "can_view": RelationMetadata(directly_related_user_types=[]),
+                        "read_only": rel_meta("user"),
+                        "closed": rel_meta("user"),
+                        "admin": rel_meta("user", "group#member"),
+                        "member": rel_meta("user", "group#member"),
+                        "viewer": rel_meta("user", "group#member"),
+                        "can_view": computed,
                     }
                 ),
             ),

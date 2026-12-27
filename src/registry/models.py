@@ -129,6 +129,7 @@ class RegistryAudit(models.Model):
         RENAME = "rename", "rename"
         MOVE = "move", "move"
         SET_STATE = "set_state", "set state"
+        RECONCILE = "reconcile", "reconcile"  # repaired engine drift (registry.reconcile)
 
     class Status(models.TextChoices):
         PENDING = "pending", "pending"

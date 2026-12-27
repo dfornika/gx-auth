@@ -41,12 +41,14 @@ replaces the July 2026 working notes, which are in git history.
    read-only consumers, and give each deployment a home for it (for example
    SSM) and a way to rotate it.
 3. **Structural tuples.** Done: the registry API writes parent edges and
-   archive flags, audited like grants (doc 005). Reconciling its audit rows
-   and comparing the registry with the store is still to do (item 4).
-4. **General reconciliation.** Compare each service's resources with the
-   store, and the audit log with live tuples. Only role grants are audited, so
-   structural tuples need a separate "not audited by design" category, or
-   every one of them will show as drift.
+   archive flags, audited like grants, and `reconcile_registry` repairs drift
+   (doc 005).
+4. **General reconciliation.** Project structure is reconciled:
+   `reconcile_registry` settles pending registry audit rows and compares the
+   registry's parent edges and archive flags with the store (`--fix` repairs
+   them, audited), and the inspector's tree shows the same drift. Still open:
+   comparing role grants in the store with `GrantAudit`, and running both
+   commands on a schedule.
 5. **`ListObjects` at realistic volume.** Measured locally (`bench/`): with
    model v2's archive flags, a project Check takes about 3 ms and listing 840
    projects under 7 ms. Resource-level tuples were dropped from the model
@@ -66,8 +68,8 @@ replaces the July 2026 working notes, which are in git history.
 
 ### Inspector follow-ups
 
-- **Orphaned tuples.** List stored tuples whose type or relation the active
-  model no longer defines. Their access is silently gone. Probably first.
+- **Orphaned tuples.** Built (`/admin/fga/orphans/`): stored tuples whose
+  type, relation or subject type the active model no longer defines.
 - **Model viewer**, with a check for drift between the store's model and
   `fga/model.json`.
 - **Check / list-objects sandbox.** Forms over the existing functions,

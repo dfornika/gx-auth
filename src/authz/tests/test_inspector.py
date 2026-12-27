@@ -3,6 +3,8 @@
 import pytest
 
 from authz.services import inspector
+from registry import reconcile
+from registry.models import AliasRoot, Project
 
 # --- filter capability / scan fallback --------------------------------------
 
@@ -162,55 +164,109 @@ def test_expand_recursive_truncates_at_the_depth_limit(fake_fga):
 # --- project tree -----------------------------------------------------------
 
 
-def test_project_tree_nests_children_and_keeps_parentless_projects(fake_fga):
-    tree = inspector.project_tree()
-
-    roots = {r.id: r for r in tree.roots}
-    assert "project:demo" in roots
-    assert [c.id for c in roots["project:demo"].children] == ["project:demo-sub"]
-    assert tree.edge_count == 1
-    assert roots["project:demo"].object_id == "demo"
-
-
-def test_project_tree_ignores_userset_subjects(fake_fga):
-    fake_fga.tuples.append(("group:lab-x#member", "viewer", "project:demo"))
-
-    tree = inspector.project_tree()
-
-    assert all("#" not in r.id for r in tree.roots)
-
-
-def test_project_tree_survives_a_cycle_below_a_root(fake_fga):
-    """r -> a -> b -> a. The model forbids cycles at write time; a hand-written
-    tuple could still make one, and the page must not recurse forever."""
-    fake_fga.tuples.extend(
-        [
-            ("project:r", "parent", "project:a"),
-            ("project:a", "parent", "project:b"),
-            ("project:b", "parent", "project:a"),
-        ]
+@pytest.fixture
+def registry_tree(db):
+    """onehealth (read-only) > avian-flu ; labs (closed) ; a stray store edge below."""
+    root = AliasRoot.objects.create(name="org.example")
+    top = Project.objects.create(
+        id="TOP", alias="org.example.onehealth", root=root, name="One Health", state="read_only"
     )
+    child = Project.objects.create(
+        id="FLU", alias="org.example.onehealth.avian-flu", root=root, parent=top, name="Flu"
+    )
+    labs = Project.objects.create(id="LABS", alias="org.example.labs", root=root, state="closed")
+    return top, child, labs
+
+
+def test_project_tree_comes_from_the_registry_with_states(fake_fga, registry_tree):
+    tree = inspector.project_tree()
+
+    assert [r.alias for r in tree.roots] == ["org.example.labs", "org.example.onehealth"]
+    labs, top = tree.roots
+    assert (labs.state, labs.effective_state) == ("closed", "closed")
+    assert (top.state, top.effective_state) == ("read_only", "read_only")
+    (child,) = top.children
+    assert (child.alias, child.state, child.effective_state) == (
+        "org.example.onehealth.avian-flu",
+        "active",
+        "read_only",
+    )
+    assert child.object_id == "FLU"
+    assert tree.project_count == 3
+
+
+def test_project_tree_reports_drift_from_the_store(fake_fga, registry_tree):
+    fake_fga.tuples = [
+        ("project:TOP", "parent", "project:FLU"),  # matches
+        ("user:*", "read_only", "project:TOP"),  # matches
+        ("project:LABS", "parent", "project:FLU"),  # extra: the registry says TOP
+        ("project:TOP", "parent", "project:GHOST"),  # a project never issued
+        ("user:alice", "admin", "project:TOP"),  # a role grant: not structural
+    ]
+
+    drift = inspector.project_tree().drift
+
+    assert drift.missing == (("user:*", "closed", "project:LABS"),)
+    assert drift.extra == (("project:LABS", "parent", "project:FLU"),)
+    assert drift.unknown == (("project:TOP", "parent", "project:GHOST"),)
+    assert not drift.clean
+
+
+def test_project_tree_survives_an_engine_failure(fake_fga, registry_tree, monkeypatch):
+    def boom(**kw):
+        raise ConnectionError("engine down")
+
+    monkeypatch.setattr(inspector.fga, "read_tuples", boom)
 
     tree = inspector.project_tree()
 
-    r = next(root for root in tree.roots if root.id == "project:r")
-    ids = [n.id for n in _walk_tree(r)]
-    assert "project:a (cycle)" in ids
+    assert [r.alias for r in tree.roots] == ["org.example.labs", "org.example.onehealth"]
+    assert tree.drift is None and tree.drift_error
 
 
-# --- helpers ----------------------------------------------------------------
+def test_capped_scan_claims_nothing_is_missing(fake_fga, registry_tree, monkeypatch):
+    monkeypatch.setattr(reconcile, "SCAN_PAGE_SIZE", 1)
+    fake_fga.tuples = [("user:x", "viewer", "project:TOP")] * 3
+
+    drift = inspector.project_tree(max_scan=2).drift
+
+    assert drift.scan_capped and drift.missing == () and not drift.clean
+
+
+# --- orphaned tuples --------------------------------------------------------
+
+
+def test_orphans_are_tuples_the_model_no_longer_defines(fake_fga):
+    fake_fga.tuples = [
+        ("user:alice", "admin", "project:demo"),  # fine
+        ("group:lab#member", "viewer", "project:demo"),  # fine
+        ("project:demo", "project", "sample:s1"),  # type gone
+        ("user:bob", "owner", "project:demo"),  # relation gone
+        ("team:x#member", "viewer", "project:demo"),  # subject type gone
+        ("group:lab#owner", "viewer", "project:demo"),  # userset relation gone
+    ]
+
+    result = inspector.orphaned_tuples()
+
+    reasons = {(t.user, t.relation, t.object): why for t, why in result.tuples}
+    assert set(reasons) == {
+        ("project:demo", "project", "sample:s1"),
+        ("user:bob", "owner", "project:demo"),
+        ("team:x#member", "viewer", "project:demo"),
+        ("group:lab#owner", "viewer", "project:demo"),
+    }
+    assert "not in the model" in reasons[("project:demo", "project", "sample:s1")]
+    assert result.scanned_count == 6
+
+
+def test_the_seed_fixture_has_no_orphans(fake_fga):
+    assert inspector.orphaned_tuples().tuples == ()
 
 
 def _walk(node):
     yield node
     for child in node.children:
         yield from _walk(child)
-
-
-def _walk_tree(node):
-    yield node
-    for child in node.children:
-        yield from _walk_tree(child)
 
 
 def _kinds(node):
