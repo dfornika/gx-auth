@@ -3,6 +3,8 @@
 Core (no framework deps):
     check, list_objects, Relationship, EngineUnavailable, ListTruncated
     grant, revoke, configure
+    create_project, get_project, require_active_project, visible_project_ids,
+    Project and the registry errors (see `registry`)
 
 Test fixtures that write tuples directly: `gx_auth_sdk.testing`.
 
@@ -33,6 +35,19 @@ from .client import (
 )
 from .config import configure
 from .control_plane import grant, revoke
+from .registry import (
+    Project,
+    ProjectNotActive,
+    ProjectNotFound,
+    RegistryError,
+    RegistryForbidden,
+    RegistryRejected,
+    RegistryUnavailable,
+    create_project,
+    get_project,
+    require_active_project,
+    visible_project_ids,
+)
 
 __all__ = [
     "check",
@@ -43,6 +58,17 @@ __all__ = [
     "grant",
     "revoke",
     "configure",
+    "Project",
+    "create_project",
+    "get_project",
+    "require_active_project",
+    "visible_project_ids",
+    "RegistryError",
+    "ProjectNotFound",
+    "ProjectNotActive",
+    "RegistryForbidden",
+    "RegistryRejected",
+    "RegistryUnavailable",
 ]
 
 #: Lazily-loaded exports from the `ninja` extra -> the submodule defining each.

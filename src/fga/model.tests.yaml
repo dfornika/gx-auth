@@ -394,3 +394,49 @@ tests:
         assertions:
           can_administer: true
           can_view: false
+
+  # --- Consumer contract tests ---------------------------------------------
+  # Each consuming service lists the relations it checks, so a model change
+  # that would break it fails here first (ADR 0005, "Versioning").
+
+  # sequence-data-submission-service maps view_project -> can_view,
+  # submit_sequence_data -> can_create, manage_project -> can_administer.
+  - name: consumer-sequence-data-submission-service
+    check:
+      - user: user:anne  # admin
+        object: project:1
+        assertions:
+          can_view: true
+          can_create: true
+          can_administer: true
+      - user: user:bob  # member
+        object: project:1
+        assertions:
+          can_view: true
+          can_create: true
+          can_administer: false
+      - user: user:carol  # viewer
+        object: project:1
+        assertions:
+          can_view: true
+          can_create: false
+          can_administer: false
+      - user: user:gina  # member of a read-only project: no new submissions
+        object: project:20
+        assertions:
+          can_view: true
+          can_create: false
+      - user: user:frank  # admin of a closed project: can reopen, cannot see data
+        object: project:30
+        assertions:
+          can_view: false
+          can_create: false
+          can_administer: true
+    list_objects:
+      - user: user:bob
+        type: project
+        assertions:
+          can_create:
+            - project:1
+            - project:2
+            - project:3
