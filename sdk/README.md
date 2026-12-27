@@ -101,6 +101,41 @@ authz.grant("user:anne", "viewer", "project:1", reason="shared")
 authz.revoke("user:anne", "viewer", "project:1")
 ```
 
+## Projects (the registry)
+
+gx-auth issues every project id (ADR 0005). Store that id in your own rows, and
+keep your own fields there.
+
+```python
+import gx_auth_sdk as authz
+
+# create: gx-auth first, then your own row with the returned id
+project = authz.create_project("avian-flu", "Avian influenza",
+                               parent="org.example.onehealth",
+                               on_behalf_of=f"user:{request.user.sub}")
+Project.objects.create(project_id=project.id, description=...)
+
+# before storing an id you were handed, or adding data to a project
+authz.require_active_project(project_id)      # ProjectNotFound / ProjectNotActive
+
+# lists: one engine call over projects, then filter your own rows
+ids = authz.visible_project_ids(f"user:{sub}", "can_view")
+qs = Submission.objects.filter(project__project_id__in=ids)
+```
+
+`create_project` and `get_project` call the control plane (`GXAUTH_URL`), so
+they need the service's API key, and `on_behalf_of` needs the service to be a
+platform delegate. They raise `RegistryUnavailable` when gx-auth is down,
+`RegistryForbidden` (403), `RegistryRejected` (422, a `ValueError`: a taken
+alias, a bad label) and `ProjectNotFound` (404, also for a project the actor
+may not see). `visible_project_ids` goes straight to the engine, like
+`list_objects`, and raises `ListTruncated` and `EngineUnavailable` the same
+way.
+
+An archived project needs no code in your service: its checks start
+answering no. Use `require_active_project` where you would otherwise accept
+new data for it.
+
 ## Failing closed
 
 The SDK builds one engine client per process and reuses it. Each call gives up
@@ -133,7 +168,8 @@ a tuple in a store can use `gx_auth_sdk.testing.write_relationship` and
 
 - `client.py` — OpenFGA wrapper (framework-agnostic)
 - `testing.py` — direct tuple writes for test fixtures only
-- `control_plane.py` — gx-auth HTTP client (framework-agnostic)
+- `control_plane.py` — gx-auth HTTP client for audited grants (framework-agnostic)
+- `registry.py` — gx-auth HTTP client for projects, and `visible_project_ids`
 - `ninja.py` — `require()` decorator (needs the `ninja` extra)
 - `identity.py` — `StubHeaderAuth` for dev; real OIDC JWT auth belongs here later
 - `ids.py` — shallow validation of `type:id` ids (see below)

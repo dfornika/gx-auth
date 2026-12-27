@@ -21,11 +21,12 @@ replaces the July 2026 working notes, which are in git history.
 - **Admin inspector.** Read-only pages for live tuples (`/admin/fga/tuples/`),
   why a relation resolves (`/admin/fga/expand/`) and the project tree
   (`/admin/fga/tree/`).
-- **SDK** (`sdk/`, 0.3.0). `check`, `list_objects` (raising `ListTruncated` at
-  the cap), audited `grant`/`revoke` with `on_behalf_of`, id validation, and a
-  Cognito JWT authenticator. One reused engine client with short timeouts;
-  `EngineUnavailable` lets services fail closed. Direct tuple writes live in
-  `gx_auth_sdk.testing`.
+- **SDK** (`sdk/`, 0.4.0). `check`, `list_objects` (raising `ListTruncated` at
+  the cap), audited `grant`/`revoke` with `on_behalf_of`, a registry client
+  (`create_project`, `get_project`, `require_active_project`,
+  `visible_project_ids`), id validation, and a Cognito JWT authenticator. One
+  reused engine client with short timeouts; `EngineUnavailable` lets services
+  fail closed. Direct tuple writes live in `gx_auth_sdk.testing`.
 - **First consumer.** sequence-data-submission-service answers per-project
   checks from OpenFGA when `AUTHZ_BACKEND=gxauth`. It is read-only so far:
   its role changes still go to its local store.
