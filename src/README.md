@@ -56,8 +56,17 @@ just manage provision_user <username> --sub <sub>
 just manage create_api_key <username> --sub <sub>
 just manage reconcile_grant_audit [--dry-run]    # settle audit rows left pending
 just manage seed_dev_projects [--admin <sub>]    # a dev project tree in the registry (idempotent)
+just service-setup <username> <sub>              # connect a service; prints the lines for its .env
 just manage reconcile_registry [--fix]           # settle registry audit rows; report or repair drift
 ```
+
+To connect a consuming service such as the sequence data submission service,
+run `just service-setup sds-svc sds-svc` after `fga_bootstrap`. It checks that
+`FGA_STORE_ID` names a store with a model (and isn't a project or model id),
+mints the service's API key, makes it a platform delegate, and prints the
+`FGA_STORE_ID`, `FGA_API_TOKEN` and `GXAUTH_API_KEY` lines for the service's
+`.env`. Progress goes to stderr, so `just service-setup … > sds.env` works.
+Each run mints a new key.
 
 Grants need a project the registry knows: create projects through
 `/api/registry/projects` (doc 005) and grant on their ids.

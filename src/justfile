@@ -76,6 +76,12 @@ build *ARGS:
 @create-api-key username sub name='default':
     docker compose run --rm --no-deps -T utility uv run -m manage create_api_key {{ username }} --sub {{ sub }} --name {{ name }}
 
+# Connect a consuming service: checks the store, mints its API key, makes it a
+# platform delegate, and prints the lines for its .env (progress goes to stderr).
+# e.g. `just service-setup sds-svc sds-svc`
+@service-setup username sub:
+    docker compose run --rm --no-deps -T utility uv run -m manage service_setup {{ username }} --sub {{ sub }}
+
 # Lint / format
 @lint *ARGS:
     uv run ruff check {{ ARGS }} .
