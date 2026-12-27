@@ -44,6 +44,8 @@ def grant(
     actor is this service's own principal unless `on_behalf_of` names the end
     user it acts for (e.g. `"user:<sub>"` of whoever clicked "add member") —
     which requires this service to be a platform delegate. See gx-auth ADR 0004.
+
+    Idempotent: granting a role the subject already holds succeeds.
     """
     _post("POST", subject, relation, obj, reason, on_behalf_of, verb="grant")
 
@@ -53,6 +55,7 @@ def revoke(
 ) -> None:
     """Revoke `relation` on `obj` from `subject` (audited by gx-auth).
 
-    Authorized exactly like `grant`, including `on_behalf_of`.
+    Authorized exactly like `grant`, including `on_behalf_of`. Idempotent:
+    revoking a role the subject does not hold succeeds.
     """
     _post("DELETE", subject, relation, obj, reason, on_behalf_of, verb="revoke")
