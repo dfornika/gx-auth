@@ -1,7 +1,7 @@
 """gx-auth-sdk — consumer SDK for the gx-auth authorization plane.
 
 Core (no framework deps):
-    check, list_objects, Relationship, EngineUnavailable, ListTruncated
+    check, list_objects, Relationship, EngineUnavailable, EngineMisconfigured, ListTruncated
     grant, revoke, configure
     create_project, get_project, require_active_project, visible_project_ids,
     Project and the registry errors (see `registry`)
@@ -27,6 +27,7 @@ from importlib import import_module
 from importlib.util import find_spec
 
 from .client import (
+    EngineMisconfigured,
     EngineUnavailable,
     ListTruncated,
     Relationship,
@@ -54,6 +55,7 @@ __all__ = [
     "list_objects",
     "Relationship",
     "EngineUnavailable",
+    "EngineMisconfigured",
     "ListTruncated",
     "grant",
     "revoke",
