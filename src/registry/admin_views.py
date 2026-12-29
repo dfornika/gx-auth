@@ -57,8 +57,8 @@ def _manage_url(project: Project) -> str:
 def _engine_failed_message(request, what: str, exc: services.EngineWriteFailed) -> None:
     messages.warning(
         request,
-        f"{what} is recorded in the registry (audit {exc.audit.pk}), but the engine write "
-        "failed, so it may not take effect yet. Run `just manage reconcile_registry --fix` "
+        f"{what} is recorded in the registry (audit {exc.audit.pk}), but the engine did "
+        "not confirm it, so it may not take effect yet. Run `just manage reconcile_registry --fix` "
         "once the engine is back.",
     )
 
@@ -293,12 +293,16 @@ class ProjectManageView(_ManageView):
                 **self._who(form),
             )
         except Exception as exc:
-            # grants.apply has already recorded the attempt as failed.
+            # grants.apply has recorded the attempt: failed, or still pending
+            # when the engine may have made the change without confirming it.
+            unknown = getattr(exc, "maybe_processed", False)
+            outcome = "was not confirmed by" if unknown else "did not reach"
+            status = "pending" if unknown else "failed"
             logger.exception("admin %s of %s on %s failed", action, role, project.fga_object)
             messages.error(
                 request,
-                f"{doing} {role} for {subject} did not reach the engine: "
-                f"{inspector.describe_error(exc)} The attempt is in the grant audit log as failed.",
+                f"{doing} {role} for {subject} {outcome} the engine: "
+                f"{inspector.describe_error(exc)} The attempt is in the grant audit log as {status}.",
             )
         else:
             messages.success(request, f"{verb} {role} on {project.alias} for {subject}.")

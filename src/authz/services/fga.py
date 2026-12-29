@@ -6,13 +6,27 @@ talk to the decision engine. Keeping it thin means the engine stays swappable
 
 NOTE: the openfga-sdk surface should be confirmed against the pinned version on
 first `uv sync`; the calls below target the >=0.9 sync client.
+
+Decisions and writes share one client per process, with short timeouts and at
+most one retry (`FGA_TIMEOUT_MS`, `FGA_MAX_RETRIES`). When the engine cannot
+answer they raise `EngineUnavailable`, which the API turns into a 503: an
+outage denies within seconds and never allows. The consumer SDK
+(`sdk/gx_auth_sdk/client.py`) follows the same rules; it is a separate package,
+so the few lines they have in common are repeated rather than shared.
 """
 
 from __future__ import annotations
 
+import json
+import logging
+import os
+import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+import urllib3
 from django.conf import settings
 from openfga_sdk import (
     ClientConfiguration,
@@ -39,7 +53,23 @@ from openfga_sdk.client.models.write_conflict_opts import (
 )
 from openfga_sdk.configuration import RetryParams
 from openfga_sdk.credentials import CredentialConfiguration, Credentials
+from openfga_sdk.exceptions import ApiException, RateLimitExceededError, ServiceException
 from openfga_sdk.sync import OpenFgaClient
+
+logger = logging.getLogger(__name__)
+
+
+class EngineUnavailable(Exception):
+    """The engine could not answer: unreachable, timed out or erroring.
+
+    Fail closed on this: it is never an answer, least of all a yes.
+    """
+
+    def __init__(self, message: str, *, maybe_processed: bool = False):
+        super().__init__(message)
+        #: The request may have reached the engine, so a write may have taken
+        #: effect. False when it certainly did not (no connection was made).
+        self.maybe_processed = maybe_processed
 
 
 def _credentials() -> Credentials | None:
@@ -52,48 +82,117 @@ def _credentials() -> Credentials | None:
     )
 
 
-def _configuration(
-    timeout_millisec: int | None = None, retry_params: RetryParams | None = None
-) -> ClientConfiguration:
-    return ClientConfiguration(
+def _new_client(timeout_ms: int, connection_retries: int | urllib3.util.Retry) -> OpenFgaClient:
+    """The single place a client is built."""
+    config = ClientConfiguration(
         api_url=settings.FGA_API_URL,
         store_id=settings.FGA_STORE_ID or None,
         authorization_model_id=settings.FGA_MODEL_ID or None,
         credentials=_credentials(),
-        # None -> the SDK's own defaults (timeout 5000 * 60 ms, 3 retries).
-        timeout_millisec=timeout_millisec,
-        retry_params=retry_params,
+        # The SDK reads values of 100 or less as seconds, not milliseconds.
+        timeout_millisec=max(timeout_ms, 101),
+        # The SDK's own retry loop is off: it sleeps for as long as a dated
+        # Retry-After header asks, up to 30 minutes. `_call` retries instead.
+        retry_params=RetryParams(max_retry=0, min_wait_in_ms=100),
     )
-
-
-def _client(
-    timeout_millisec: int | None = None,
-    retry_params: RetryParams | None = None,
-    connection_retries: int | None = None,
-) -> OpenFgaClient:
-    """The single place a client is built — tests patch this."""
-    config = _configuration(timeout_millisec, retry_params)
-    if connection_retries is not None:
-        # RetryParams only governs the SDK's own retry loop. Connection-level
-        # retries happen a layer below, in urllib3, and dominate the wait when
-        # the engine's DNS name does not resolve; sync/rest.py forwards this
-        # attribute to the PoolManager if it is set.
-        config.retries = connection_retries
+    # Connection failures are retried a layer below, by urllib3 (default 3);
+    # sync/rest.py forwards this attribute to the PoolManager.
+    config.retries = connection_retries
     return OpenFgaClient(config)
 
 
-def _inspect_client() -> OpenFgaClient:
-    """Client for the read-only inspector.
+class _Retry(urllib3.util.Retry):
+    """urllib3's retry policy, except that a failed name lookup is final.
 
-    The SDK's default timeout is five minutes, and it retries three times with
-    backoff on top — a down engine would hang an admin page for far longer than
-    anyone will wait. Fail fast here; the decision hot path (`check` /
-    `list_objects`) deliberately keeps the SDK defaults.
+    Each lookup can take seconds, and no timeout cuts it short.
     """
-    return _client(
-        settings.FGA_INSPECTOR_TIMEOUT_MS,
-        RetryParams(max_retry=0, min_wait_in_ms=100),
-        connection_retries=0,
+
+    def increment(
+        self, method=None, url=None, response=None, error=None, _pool=None, _stacktrace=None
+    ):
+        if isinstance(error, urllib3.exceptions.NameResolutionError):
+            raise urllib3.exceptions.MaxRetryError(_pool, url, error) from error
+        return super().increment(method, url, response, error, _pool, _stacktrace)
+
+
+_lock = threading.Lock()
+_shared: tuple[tuple, OpenFgaClient] | None = None
+
+
+def _client() -> OpenFgaClient:
+    """The process's one client for decisions and writes — tests patch this.
+
+    Safe to share between threads: its urllib3 pool is. Rebuilt when a setting
+    changes, and after a fork, so two processes never share a socket. Never
+    closed, since another thread may be using it.
+    """
+    global _shared
+    key = (
+        os.getpid(),
+        settings.FGA_API_URL,
+        settings.FGA_STORE_ID,
+        settings.FGA_MODEL_ID,
+        settings.FGA_API_TOKEN,
+        settings.FGA_TIMEOUT_MS,
+        settings.FGA_MAX_RETRIES,
+    )
+    with _lock:
+        if _shared is None or _shared[0] != key:
+            retries = _Retry(total=settings.FGA_MAX_RETRIES, redirect=0)
+            _shared = (key, _new_client(settings.FGA_TIMEOUT_MS, retries))
+        return _shared[1]
+
+
+def _inspect_client() -> OpenFgaClient:
+    """Client for the read-only inspector, which has its own timeout and never
+    retries: a person is waiting for the page, and can reload it."""
+    return _new_client(settings.FGA_INSPECTOR_TIMEOUT_MS, connection_retries=0)
+
+
+#: Worth asking again at once: an error answer, or a kept-alive connection that
+#: the engine closed. Not a timeout, which has already used up the wait.
+_TRANSIENT = (ServiceException, RateLimitExceededError, urllib3.exceptions.ProtocolError)
+
+
+def _call[T](what: str, fn: Callable[[], T], *, retry: bool = True) -> T:
+    """Run one engine call, raising `EngineUnavailable` if it gets no answer.
+
+    `retry=False` is for a write that is not safe to repeat. Errors about the
+    request itself (a bad relation, say) pass through: they are bugs, not
+    outages.
+    """
+    attempts = 1 + (settings.FGA_MAX_RETRIES if retry else 0)
+    for attempt in range(1, attempts + 1):
+        try:
+            return fn()
+        except Exception as exc:
+            if attempt < attempts and isinstance(exc, _TRANSIENT):
+                time.sleep(0.1 * attempt)
+                continue
+            if not _is_unavailable(exc):
+                raise
+            logger.warning("OpenFGA %s failed: %s", what, exc)
+            raise EngineUnavailable(
+                f"OpenFGA {what} failed: {exc}", maybe_processed=_maybe_processed(exc)
+            ) from exc
+    raise AssertionError("unreachable")  # the last attempt returns or raises
+
+
+def _is_unavailable(exc: Exception) -> bool:
+    if isinstance(exc, ServiceException | RateLimitExceededError):
+        return True
+    if isinstance(exc, ApiException):
+        return exc.status == 0
+    # JSONDecodeError: an error page from something in front of the engine.
+    return isinstance(exc, urllib3.exceptions.HTTPError | OSError | json.JSONDecodeError)
+
+
+def _maybe_processed(exc: Exception) -> bool:
+    if isinstance(exc, RateLimitExceededError):
+        return False
+    cause = exc.reason if isinstance(exc, urllib3.exceptions.MaxRetryError) else exc
+    return not isinstance(
+        cause, urllib3.exceptions.NewConnectionError | urllib3.exceptions.ConnectTimeoutError
     )
 
 
@@ -105,6 +204,8 @@ def is_unreachable(exc: Exception) -> bool:
     Lives here because recognising the engine's failure modes is the wrapper's
     job, not its callers'.
     """
+    if isinstance(exc, EngineUnavailable):
+        exc = exc.__cause__ or exc
     if getattr(exc, "status", None) == 0:
         return True
     if isinstance(exc, OSError):
@@ -142,40 +243,37 @@ def check(
     `higher_consistency` asks the engine to bypass its caches, so a tuple
     deleted a moment ago cannot still answer True. It costs latency, so use it
     for security-sensitive decisions only, not globally (docs/003).
+
+    Raises `EngineUnavailable`, within seconds, when the engine cannot answer.
     """
     ctx_tuples = [
         ClientTuple(user=t.user, relation=t.relation, object=t.object)
         for t in (contextual_tuples or [])
     ]
-    with _client() as fga:
-        resp = fga.check(
-            ClientCheckRequest(
-                user=user,
-                relation=relation,
-                object=obj,
-                context=context or None,
-                contextual_tuples=ctx_tuples or None,
-            ),
-            options=(
-                {"consistency": ConsistencyPreference.HIGHER_CONSISTENCY}
-                if higher_consistency
-                else None
-            ),
-        )
+    body = ClientCheckRequest(
+        user=user,
+        relation=relation,
+        object=obj,
+        context=context or None,
+        contextual_tuples=ctx_tuples or None,
+    )
+    options = (
+        {"consistency": ConsistencyPreference.HIGHER_CONSISTENCY} if higher_consistency else None
+    )
+    resp = _call("check", lambda: _client().check(body, options=options))
     return bool(resp.allowed)
 
 
 def list_objects(user: str, relation: str, type_: str, *, context: dict | None = None) -> list[str]:
     """Return the ids of objects of `type_` on which `user` has `relation`.
 
-    Heavier than `check`; watch performance at scale (docs/003).
+    Heavier than `check`; watch performance at scale (docs/003). Raises
+    `EngineUnavailable` like `check`.
     """
-    with _client() as fga:
-        resp = fga.list_objects(
-            ClientListObjectsRequest(
-                user=user, relation=relation, type=type_, context=context or None
-            )
-        )
+    body = ClientListObjectsRequest(
+        user=user, relation=relation, type=type_, context=context or None
+    )
+    resp = _call("list_objects", lambda: _client().list_objects(body))
     return list(resp.objects)
 
 
@@ -193,24 +291,18 @@ _IDEMPOTENT = {
 
 def write_tuple(rel: Relationship) -> None:
     """Write one tuple; a tuple that already exists is left as it is."""
-    with _client() as fga:
-        fga.write(
-            ClientWriteRequest(
-                writes=[ClientTuple(user=rel.user, relation=rel.relation, object=rel.object)]
-            ),
-            options=_IDEMPOTENT,
-        )
+    body = ClientWriteRequest(
+        writes=[ClientTuple(user=rel.user, relation=rel.relation, object=rel.object)]
+    )
+    _call("write", lambda: _client().write(body, options=_IDEMPOTENT))
 
 
 def delete_tuple(rel: Relationship) -> None:
     """Delete one tuple; a tuple that is already gone is not an error."""
-    with _client() as fga:
-        fga.write(
-            ClientWriteRequest(
-                deletes=[ClientTuple(user=rel.user, relation=rel.relation, object=rel.object)]
-            ),
-            options=_IDEMPOTENT,
-        )
+    body = ClientWriteRequest(
+        deletes=[ClientTuple(user=rel.user, relation=rel.relation, object=rel.object)]
+    )
+    _call("write", lambda: _client().write(body, options=_IDEMPOTENT))
 
 
 def write_tuples(
@@ -220,19 +312,14 @@ def write_tuples(
     writes, deletes = list(writes or []), list(deletes or [])
     if not writes and not deletes:
         return
-    with _client() as fga:
-        fga.write(
-            ClientWriteRequest(
-                writes=[
-                    ClientTuple(user=r.user, relation=r.relation, object=r.object) for r in writes
-                ]
-                or None,
-                deletes=[
-                    ClientTuple(user=r.user, relation=r.relation, object=r.object) for r in deletes
-                ]
-                or None,
-            )
-        )
+    body = ClientWriteRequest(
+        writes=[ClientTuple(user=r.user, relation=r.relation, object=r.object) for r in writes]
+        or None,
+        deletes=[ClientTuple(user=r.user, relation=r.relation, object=r.object) for r in deletes]
+        or None,
+    )
+    # Not idempotent: if the first try landed, a second would be refused.
+    _call("write", lambda: _client().write(body), retry=False)
 
 
 # --- Read-only inspection ---------------------------------------------------

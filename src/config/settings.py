@@ -130,9 +130,12 @@ FGA_MODEL_ID = env.str("FGA_MODEL_ID", default="")  # empty -> use store's lates
 # Sent as a bearer token on every engine call; empty sends no credentials.
 FGA_API_TOKEN = env.str("FGA_API_TOKEN", default="")
 
-# Timeout for the read-only admin inspector's engine calls. The SDK default is
-# five minutes, which would pin a worker on an admin page load if OpenFGA hangs.
-# The decision hot path is unaffected.
+# Limits on decisions and writes, so that an engine outage denies within seconds
+# instead of hanging workers. Same names and defaults as the consumer SDK.
+FGA_TIMEOUT_MS = env.int("FGA_TIMEOUT_MS", default=2000)
+FGA_MAX_RETRIES = env.int("FGA_MAX_RETRIES", default=1)
+
+# Timeout for the read-only admin inspector's engine calls, which never retry.
 FGA_INSPECTOR_TIMEOUT_MS = env.int("FGA_INSPECTOR_TIMEOUT_MS", default=5000)
 
 # Deepest level of the project tree; a top-level project is level 1. Keep it

@@ -7,6 +7,7 @@ from ninja import NinjaAPI
 from accounts.api import BearerTokenAuth
 from accounts.api import router as auth_router
 from authz.api import router as authz_router
+from authz.services.fga import EngineUnavailable
 from config import __version__
 from registry.api import router as registry_router
 
@@ -20,6 +21,15 @@ api = NinjaAPI(
 api.add_router("/auth", auth_router)
 api.add_router("/authz", authz_router)
 api.add_router("/registry", registry_router)
+
+
+@api.exception_handler(EngineUnavailable)
+def engine_unavailable(request, exc):
+    """Fail closed: no answer from the engine is a 503, never an allow."""
+    return api.create_response(
+        request, {"detail": "Authorization is unavailable; try again shortly."}, status=503
+    )
+
 
 urlpatterns = [
     # Must precede the admin: AdminSite.get_urls() ends in a catch-all that

@@ -60,11 +60,13 @@ rolled out with the `fga` CLI (`src/fga/README.md`).
 
 1. commit a `GrantAudit` row as `pending`;
 2. write the tuple to OpenFGA;
-3. mark the row `applied`, or `failed`.
+3. mark the row `applied`, or `failed`. If the engine was reached but did not
+   confirm (a timeout, a 5xx), the write may have landed, so the row stays
+   `pending`.
 
 The two stores cannot share a transaction, so this ordering is the guarantee:
 no grant reaches OpenFGA without an audit row already committed. A crash
-between steps leaves a `pending` row. `manage.py reconcile_grant_audit`
+between steps leaves a `pending` row too. `manage.py reconcile_grant_audit`
 settles those rows by reading the store.
 
 ### Structural tuples (built: the project registry)
@@ -100,10 +102,23 @@ brief lag. Where they cannot, choose per flow rather than globally:
 
 | failure | effect | mitigation |
 |---|---|---|
-| OpenFGA unavailable | checks fail | Fail **closed** (deny). Treat OpenFGA as tier-0: HA and backups. |
+| OpenFGA unavailable | checks fail within seconds | Fail **closed** (deny); see below. Treat OpenFGA as tier-0: HA and backups. |
 | Tuple write fails after the resource commit | resource exists, no access | Reconciliation; write-through returns an error so the caller can retry. |
 | Model change drops a relation | wrong decisions | Model tests before rollout; see "Changing the model" in doc 002. |
 | `ListObjects` too slow | slow list pages | Scope to a project, check at project level, or pre-filter locally. |
+
+### When the engine does not answer
+
+The SDK and gx-auth's own wrapper (`authz/services/fga.py`) follow the same
+rules. Each try gives up after `FGA_TIMEOUT_MS` (2 s). `FGA_MAX_RETRIES` (1)
+allows one more try after a failed connection, a 429 or a 5xx, but not after a
+timeout waiting for the answer. Then they raise `EngineUnavailable`; no answer
+is never read as a yes. gx-auth's API turns that into a 503.
+
+One client is reused per process. The SDK also fails at once for a few seconds
+after a failure (`FGA_DOWN_COOLDOWN_MS`); gx-auth's wrapper does not, so there
+every request during an outage waits out its own limit. Neither limit covers a
+slow name lookup, which is therefore never retried.
 
 ## Open questions
 
