@@ -27,7 +27,7 @@ replaces the July 2026 working notes, which are in git history.
   (active, read-only, closed), with its recent audit rows. They call the same
   audited services as the API; a superuser acts as an operator, recorded as
   `performed_by`. Rename, move and `on_behalf_of` stay API-only.
-- **SDK** (`sdk/`, 0.4.0). `check`, `list_objects` (raising `ListTruncated` at
+- **SDK** (`sdk/`, 0.4.2). `check`, `list_objects` (raising `ListTruncated` at
   the cap), audited `grant`/`revoke` with `on_behalf_of`, a registry client
   (`create_project`, `get_project`, `require_active_project`,
   `visible_project_ids`), id validation, and a Cognito JWT authenticator. One
@@ -63,8 +63,10 @@ replaces the July 2026 working notes, which are in git history.
 6. **Token handling** (doc 004). The SDK accepts only ID tokens, which shuts
    out machine-to-machine clients, and SDS's own bearer validation is too
    loose.
-7. **Hot-path timeouts.** Done in SDK 0.3.0: one reused client, 2 s timeouts,
-   one retry, and `EngineUnavailable`. Left open: the engine's ListObjects
+7. **Hot-path timeouts.** Done, in the SDK (0.3.0) and in gx-auth's own
+   wrapper: one reused client, 2 s timeouts, one retry, and
+   `EngineUnavailable`, which gx-auth's API answers as a 503 (doc 003).
+   Left open: the engine's ListObjects
    deadline cuts lists without an error, which the SDK can only log.
 8. **Service-specific permissions.** `can_create` means "submit sequences" in
    SDS, and would mean something else elsewhere. Consider permissions named

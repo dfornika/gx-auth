@@ -7,29 +7,24 @@ from accounts.management.commands import fga_bootstrap
 from authz.services import fga
 
 
-def test_configuration_sends_the_key_as_bearer_credentials(settings):
+@pytest.mark.parametrize("build", [fga._client, fga._inspect_client])
+def test_both_clients_carry_the_key(settings, monkeypatch, build):
     settings.FGA_API_TOKEN = "s3cret"
+    monkeypatch.setattr(fga, "_shared", None)
+    monkeypatch.setattr(fga, "OpenFgaClient", lambda config: config)
 
-    creds = fga._configuration().credentials
+    creds = build().credentials
 
     assert creds.method == "api_token"
     assert creds.configuration.api_token == "s3cret"
 
 
-def test_configuration_sends_no_credentials_without_a_key(settings):
+def test_no_credentials_without_a_key(settings, monkeypatch):
     settings.FGA_API_TOKEN = ""
-
-    assert fga._configuration().credentials is None
-
-
-def test_inspector_client_carries_the_key(settings, monkeypatch):
-    """The inspector builds its own fast-failing client; it must send the key too."""
-    settings.FGA_API_TOKEN = "s3cret"
+    monkeypatch.setattr(fga, "_shared", None)
     monkeypatch.setattr(fga, "OpenFgaClient", lambda config: config)
 
-    config = fga._inspect_client()
-
-    assert config.credentials.configuration.api_token == "s3cret"
+    assert fga._client().credentials is None
 
 
 @pytest.mark.parametrize(("token", "expected"), [("s3cret", "Bearer s3cret"), ("", None)])

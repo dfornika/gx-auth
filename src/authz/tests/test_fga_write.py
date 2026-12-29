@@ -5,8 +5,6 @@ grant or revoke into an engine error: consuming services re-apply the roles
 they record, and any caller may retry.
 """
 
-from contextlib import contextmanager
-
 import pytest
 from openfga_sdk.client.models.write_conflict_opts import (
     ClientWriteRequestOnDuplicateWrites,
@@ -28,11 +26,7 @@ def writes(monkeypatch):
         def write(self, body, options=None):
             calls.append((body, options))
 
-    @contextmanager
-    def fake_client():
-        yield FakeClient()
-
-    monkeypatch.setattr(fga, "_client", fake_client)
+    monkeypatch.setattr(fga, "_client", FakeClient)
     return calls
 
 

@@ -56,7 +56,7 @@ def user(db, django_user_model):
 
 # --- OpenFGA fake -----------------------------------------------------------
 #
-# Patches `authz.services.fga._client` rather than the module's public functions,
+# Patches `authz.services.fga`'s two client factories rather than the module's public functions,
 # so the SDK -> dataclass translation (the part most likely to be wrong) is
 # actually exercised. Returns real SDK response objects.
 
@@ -121,7 +121,7 @@ class FakeFgaClient:
         self.check_consistency: list[str | None] = []  # per check, in call order
         self.calls: list[tuple] = []
 
-    # context-manager surface used by fga._client()
+    # context-manager surface used by fga._inspect_client()
     def __enter__(self):
         return self
 
@@ -298,7 +298,8 @@ def fake_fga(monkeypatch, settings):
     settings.FGA_STORE_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
     settings.FGA_MODEL_ID = ""
     fake = FakeFgaClient(model=build_model())
-    monkeypatch.setattr("authz.services.fga._client", lambda *a, **kw: fake)
+    monkeypatch.setattr("authz.services.fga._client", lambda: fake)
+    monkeypatch.setattr("authz.services.fga._inspect_client", lambda: fake)
     return fake
 
 

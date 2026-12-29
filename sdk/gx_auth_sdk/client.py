@@ -23,6 +23,7 @@ directly live in `gx_auth_sdk.testing`.
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -101,9 +102,11 @@ def _configuration(cfg: Config | None = None) -> ClientConfiguration:
         api_url=cfg.fga_api_url,
         store_id=cfg.fga_store_id,
         credentials=credentials,
-        timeout_millisec=cfg.fga_timeout_ms,
-        # The SDK's own loop retries 429 and 5xx answers.
-        retry_params=RetryParams(max_retry=cfg.fga_max_retries, min_wait_in_ms=100),
+        # The OpenFGA SDK reads values of 100 or less as seconds, not milliseconds.
+        timeout_millisec=max(cfg.fga_timeout_ms, 101),
+        # Its own retry loop is off: it sleeps for as long as a dated Retry-After
+        # header asks, up to 30 minutes. `_call` retries 429 and 5xx instead.
+        retry_params=RetryParams(max_retry=0, min_wait_in_ms=100),
     )
     # Connection failures are retried a layer below, by urllib3 (default 3).
     config.retries = _Retry(total=cfg.fga_max_retries, redirect=0)
@@ -165,7 +168,8 @@ def _is_unavailable(exc: Exception) -> bool:
         return True  # 5xx or 429 after the retry
     if isinstance(exc, ApiException):
         return getattr(exc, "status", None) == 0
-    return isinstance(exc, urllib3.exceptions.HTTPError | OSError)
+    # JSONDecodeError: an error page from something in front of the engine.
+    return isinstance(exc, urllib3.exceptions.HTTPError | OSError | json.JSONDecodeError)
 
 
 def _misconfiguration(exc: Exception) -> str | None:
@@ -189,6 +193,21 @@ def _error_code(exc: ApiException) -> str | None:
     return next((c for c in _MISCONFIGURED_CODES if c in text), None)
 
 
+#: Worth asking again at once: an error answer, or a kept-alive connection that
+#: the engine closed. Not a timeout, which has already used up the wait.
+_TRANSIENT = (ServiceException, RateLimitExceededError, urllib3.exceptions.ProtocolError)
+
+
+def _with_retries(fn):
+    retries = get_config().fga_max_retries
+    for attempt in range(1, retries + 1):
+        try:
+            return fn()
+        except _TRANSIENT:
+            time.sleep(0.1 * attempt)
+    return fn()
+
+
 def _call(what: str, fn):
     global _down_until
     now = time.monotonic()
@@ -198,7 +217,7 @@ def _call(what: str, fn):
             f"trying again in {(_down_until - now):.1f} s."
         )
     try:
-        result = fn()
+        result = _with_retries(fn)
     except Exception as exc:
         hint = _misconfiguration(exc)
         if hint is None and not _is_unavailable(exc):

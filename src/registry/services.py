@@ -6,7 +6,9 @@ grants:
 1. In one committed transaction, change the registry row(s) and add a
    `RegistryAudit` row as `pending`, listing the tuples the change needs.
 2. Write those tuples to the engine in one request (all or nothing).
-3. Mark the audit row `applied`, or `failed` if the engine refused or errored.
+3. Mark the audit row `applied`, or `failed` if the engine refused it or was
+   never reached. After a timeout or a 5xx the write may have landed, so the
+   row stays `pending`.
 
 The registry is the source of truth. If step 2 fails, the registry already
 holds the change, the API answers with an error naming the audit row, and
@@ -41,13 +43,13 @@ STATE_FLAGS: dict[str, frozenset[str]] = {
 
 
 class EngineWriteFailed(Exception):
-    """The registry change is recorded, but the engine write did not happen."""
+    """The registry change is recorded, but the engine did not confirm the write."""
 
     def __init__(self, audit: RegistryAudit):
         self.audit = audit
         super().__init__(
-            f"The registry recorded this change (audit {audit.pk}), but the engine write "
-            "failed. Reconciliation will retry it; the project may not behave as "
+            f"The registry recorded this change (audit {audit.pk}), but the engine did "
+            "not confirm it. Reconciliation will retry it; the project may not behave as "
             "changed until then."
         )
 
@@ -76,7 +78,7 @@ def _audit(action, project, *, changes, writes=(), deletes=(), **who) -> Registr
 def apply_audit(audit: RegistryAudit) -> RegistryAudit:
     """Write an audit row's tuples to the engine and record the outcome.
 
-    Raises `EngineWriteFailed` after recording a failure. Used by every
+    Raises `EngineWriteFailed` if the engine did not confirm the write. Used by every
     operation below, and by reconciliation to retry a row.
     """
     rel = lambda t: fga.Relationship(user=t[0], relation=t[1], object=t[2])  # noqa: E731
@@ -87,7 +89,8 @@ def apply_audit(audit: RegistryAudit) -> RegistryAudit:
         )
     except Exception as exc:
         logger.exception("RegistryAudit %s: engine write failed", audit.pk)
-        _set_status(audit, RegistryAudit.Status.FAILED)
+        if not getattr(exc, "maybe_processed", False):
+            _set_status(audit, RegistryAudit.Status.FAILED)
         raise EngineWriteFailed(audit) from exc
     _set_status(audit, RegistryAudit.Status.APPLIED)
     return audit

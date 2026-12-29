@@ -4,6 +4,8 @@ import dataclasses
 import socket
 import threading
 import time
+from email.utils import formatdate
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 
 import gx_auth_sdk
@@ -55,7 +57,7 @@ class TestLimits:
     def test_defaults(self, sdk_config):
         cfg = engine._configuration()
         assert cfg.timeout_millisec == 2000
-        assert cfg.retry_params.max_retry == 1
+        assert cfg.retry_params.max_retry == 0  # ours, in `_call`, not the OpenFGA SDK's
         assert cfg.retries.total == 1  # urllib3 connection retries, not its default 3
 
     def test_configurable(self, monkeypatch, sdk_config):
@@ -332,3 +334,60 @@ def test_other_connection_errors_are_still_retried():
     error = urllib3.exceptions.NewConnectionError(None, "refused")
     retried = retry.increment(method="POST", url="/stores/x/check", error=error)
     assert retried.total == 0
+
+
+# --- the limits hold whatever the engine, or a proxy in front of it, says ------
+
+
+@pytest.fixture
+def erroring_engine(monkeypatch, sdk_config):
+    """An engine that gives every request the same error answer."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            server.requests += 1
+            self.send_response(server.status)
+            for name, value in server.headers.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(b"<html>not JSON</html>")
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    server.requests, server.status, server.headers = 0, 503, {}
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}).start()
+    _use(
+        monkeypatch,
+        dataclasses.replace(
+            sdk_config,
+            fga_api_url=f"http://127.0.0.1:{server.server_port}",
+            fga_store_id=ULID,
+        ),
+    )
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_retry_after_header_cannot_stretch_the_wait(erroring_engine):
+    erroring_engine.headers = {"Retry-After": formatdate(time.time() + 60, usegmt=True)}
+    start = time.monotonic()
+    with pytest.raises(EngineUnavailable):
+        check("user:a", "can_view", "project:1")
+    assert time.monotonic() - start < 3
+    assert erroring_engine.requests == 2  # the default single retry
+
+
+def test_an_error_page_that_is_not_json_is_an_outage(erroring_engine):
+    erroring_engine.status = 500
+    with pytest.raises(EngineUnavailable):
+        check("user:a", "can_view", "project:1")
+
+
+def test_a_very_short_timeout_is_not_read_as_seconds(monkeypatch, sdk_config):
+    """The OpenFGA SDK takes a timeout of 100 or less to be in seconds."""
+    _use(monkeypatch, dataclasses.replace(sdk_config, fga_timeout_ms=50))
+    assert engine._configuration().timeout_millisec == 101

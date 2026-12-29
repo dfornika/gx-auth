@@ -31,7 +31,9 @@ Every change follows the order the grants API uses (doc 003):
 1. Commit the registry change and a `RegistryAudit` row as `pending`, listing
    the tuples the change needs.
 2. Write those tuples to OpenFGA in one request, which applies all or nothing.
-3. Mark the row `applied`, or `failed`.
+3. Mark the row `applied`, or `failed`. If the engine was reached but did not
+   confirm (a timeout, a 5xx), the outcome is unknown and the row stays
+   `pending`.
 
 The registry is the source of truth. When step 2 fails, the change stays
 recorded, the API answers 503 naming the audit row, and reconciliation writes

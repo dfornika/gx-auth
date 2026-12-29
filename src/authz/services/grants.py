@@ -5,7 +5,9 @@ the point of this module:
 
 1. Commit a `GrantAudit` row as `pending`.
 2. Write (or delete) the tuple in OpenFGA.
-3. Mark the row `applied`, or `failed` if the engine refused or errored.
+3. Mark the row `applied`, or `failed` if the engine refused it or was never
+   reached. If the engine was reached but did not confirm (a timeout, a 5xx),
+   the write may have landed, so the row stays `pending`.
 
 The engine cannot join a database transaction, so a change is never atomic
 across the two stores. This ordering at least guarantees that **no change
@@ -37,7 +39,8 @@ def apply(
     reason: str = "",
 ) -> GrantAudit:
     """Audit, then apply, one grant or revoke. Re-raises an engine error after
-    recording the attempt as `failed`."""
+    recording the attempt as `failed`, or leaving it `pending` if the outcome
+    is unknown."""
     # Its own transaction, committed before the engine is touched, even if a
     # caller has one open: the row must exist whatever happens next.
     with transaction.atomic(durable=True):
@@ -56,8 +59,9 @@ def apply(
             fga.write_tuple(rel)
         else:
             fga.delete_tuple(rel)
-    except Exception:
-        _set_status(audit, GrantAudit.Status.FAILED)
+    except Exception as exc:
+        if not getattr(exc, "maybe_processed", False):
+            _set_status(audit, GrantAudit.Status.FAILED)
         raise
 
     _set_status(audit, GrantAudit.Status.APPLIED)
